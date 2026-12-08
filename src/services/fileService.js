@@ -74,7 +74,7 @@ async function* scanDirectory(dirHandle, path = '') {
  * Returns a promise that resolves with an array of File objects.
  */
 function openFolderFallback() {
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
     input.webkitdirectory = true;

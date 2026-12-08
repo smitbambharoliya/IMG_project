@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { createPreviewURL, revokePreviewURL } from '../services/fileService.js';
 import { FILE_TYPE, formatFileSize, getFileBadgeInfo } from '../utils/constants.js';
 import { loadPdfDocument } from '../utils/pdfRenderer.js';
@@ -14,8 +14,6 @@ function PdfViewer({ source }) {
   useEffect(() => {
     let active = true;
     let loadedDoc = null;
-    setError(null);
-    setPageNum(1);
 
     loadPdfDocument(source)
       .then((doc) => {
@@ -24,6 +22,8 @@ function PdfViewer({ source }) {
           return;
         }
         loadedDoc = doc;
+        setError(null);
+        setPageNum(1);
         setPdfDoc(doc);
         setNumPages(doc.numPages);
       })
@@ -113,24 +113,27 @@ export default function Preview({
   current,
   total,
 }) {
-  const [url, setUrl] = useState(null);
   const [textContent, setTextContent] = useState(null);
+  const url = useMemo(() => createPreviewURL(entry.mediaUrl || entry.file), [entry.mediaUrl, entry.file]);
 
   useEffect(() => {
-    const objectUrl = createPreviewURL(entry.mediaUrl || entry.file);
-    setUrl(objectUrl);
-
+    let active = true;
     if (entry.ext === '.txt') {
-      fetch(objectUrl)
+      fetch(url)
         .then((r) => r.text())
-        .then((txt) => setTextContent(txt.slice(0, 20000)))
-        .catch(() => setTextContent(null));
-    } else {
-      setTextContent(null);
+        .then((txt) => {
+          if (active) setTextContent(txt.slice(0, 20000));
+        })
+        .catch(() => {
+          if (active) setTextContent(null);
+        });
     }
 
-    return () => revokePreviewURL(objectUrl);
-  }, [entry.mediaUrl, entry.file, entry.ext]);
+    return () => {
+      active = false;
+      revokePreviewURL(url);
+    };
+  }, [url, entry.ext]);
 
   const handleKeyDown = useCallback(
     (e) => {
@@ -216,7 +219,7 @@ export default function Preview({
           ) : entry.type === FILE_TYPE.IMAGE ? (
             <img src={url} alt={entry.name} className="preview-content" />
           ) : entry.type === FILE_TYPE.PDF ? (
-            <PdfViewer source={entry.mediaUrl || entry.file} />
+            <PdfViewer key={entry.mediaUrl || entry.id} source={entry.mediaUrl || entry.file} />
           ) : entry.type === FILE_TYPE.AUDIO ? (
             <div className="doc-preview-card">
               <span className="doc-preview-icon">{badge.icon}</span>

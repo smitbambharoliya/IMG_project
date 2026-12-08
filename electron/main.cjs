@@ -10,19 +10,6 @@ const { validateReadPath, validateWritePath } = require('../shared/pathValidator
 const { getFileCategory } = require('../shared/fileTypes.cjs');
 const { MIN_IMAGE_BYTES, scanSingleRoot, shouldSkipDirectory } = require('../shared/scanner.cjs');
 
-const SKIP_DIRS = new Set([
-  '$recycle.bin',
-  'system volume information',
-  'windows',
-  'program files',
-  'program files (x86)',
-  'programdata',
-  'appdata',
-  'recovery',
-  'node_modules',
-  '.git',
-]);
-
 // Generate random 256-bit auth token at Electron startup
 const AUTH_TOKEN = crypto.randomBytes(32).toString('hex');
 let backendHandle = null;

@@ -9,7 +9,6 @@ export default function DuplicateFinder({ onClose }) {
 
   useEffect(() => {
     let active = true;
-    setScanning(true);
     handleFindDuplicates().then((res) => {
       if (active) {
         setGroups(res || []);

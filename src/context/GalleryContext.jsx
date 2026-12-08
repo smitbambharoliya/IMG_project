@@ -63,6 +63,7 @@ const initialState = {
   albumFilter: 'all',
   favoritesOnly: false,
   sortBy: SORT_KEYS.NAME_ASC,
+  filterNow: Date.now(),
 };
 
 function reducer(state, action) {
@@ -268,7 +269,7 @@ function reducer(state, action) {
     case 'SET_SIZE_FILTER':
       return { ...state, sizeFilter: action.value };
     case 'SET_DATE_FILTER':
-      return { ...state, dateFilter: action.value };
+      return { ...state, dateFilter: action.value, filterNow: Date.now() };
     case 'SET_FOLDER_FILTER':
       return { ...state, folderFilter: action.value };
     case 'SET_TAG_FILTER':
@@ -825,7 +826,7 @@ export function GalleryProvider({ children }) {
 
   const filteredFiles = useMemo(() => {
     const query = state.searchQuery.trim().toLowerCase();
-    const now = Date.now();
+    const now = state.filterNow;
     const DAY_MS = 24 * 60 * 60 * 1000;
     const activeAlbum =
       state.albumFilter !== 'all'
@@ -911,6 +912,7 @@ export function GalleryProvider({ children }) {
     state.typeFilter,
     state.sizeFilter,
     state.dateFilter,
+    state.filterNow,
     state.folderFilter,
     state.sortBy,
   ]);
