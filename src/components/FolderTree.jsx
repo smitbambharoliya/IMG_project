@@ -53,18 +53,52 @@ function buildRootTree(root, folders, files) {
   return tree;
 }
 
-function TreeNode({ node, depth, activeFolder, clipboardCount, onSelect, onPaste }) {
+function TreeNode({
+  node,
+  depth,
+  activeFolder,
+  clipboardCount,
+  clipboardMode,
+  onSelect,
+  onPaste,
+  onDropFiles,
+}) {
   const [expanded, setExpanded] = useState(depth < 1);
+  const [dragOver, setDragOver] = useState(false);
   const children = Array.from(node.children.values()).sort((a, b) => a.name.localeCompare(b.name));
   const hasChildren = children.length > 0;
   const isActive = activeFolder === node.folderKey;
 
+  const handleDragOver = (e) => {
+    if (!node.fullPath) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    setDragOver(true);
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    setDragOver(false);
+    if (!node.fullPath) return;
+    const rawIds = e.dataTransfer.getData('application/x-img-gallery-ids');
+    if (!rawIds) return;
+    try {
+      const ids = JSON.parse(rawIds);
+      onDropFiles?.(ids, node.fullPath, node.name);
+    } catch {
+      // ignore invalid drag payload
+    }
+  };
+
   return (
     <div>
       <div
-        className={`tree-row ${isActive ? 'active' : ''} ${node.count === 0 ? 'empty' : ''}`}
+        className={`tree-row ${isActive ? 'active' : ''} ${node.count === 0 ? 'empty' : ''} ${dragOver ? 'drag-over' : ''}`}
         style={{ paddingLeft: `${12 + depth * 14}px` }}
         onClick={() => onSelect(node.folderKey)}
+        onDragOver={handleDragOver}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={handleDrop}
         title={node.fullPath || node.relativePath}
       >
         <span
@@ -84,13 +118,13 @@ function TreeNode({ node, depth, activeFolder, clipboardCount, onSelect, onPaste
           <button
             type="button"
             className="tree-paste-btn"
-            title={`Paste ${clipboardCount} copied file(s) into ${node.name}`}
+            title={`${clipboardMode === 'move' ? 'Move' : 'Paste'} ${clipboardCount} file(s) into ${node.name}`}
             onClick={(e) => {
               e.stopPropagation();
               onPaste(node.fullPath);
             }}
           >
-            📥
+            {clipboardMode === 'move' ? '✂' : '📥'}
           </button>
         )}
       </div>
@@ -104,8 +138,10 @@ function TreeNode({ node, depth, activeFolder, clipboardCount, onSelect, onPaste
               depth={depth + 1}
               activeFolder={activeFolder}
               clipboardCount={clipboardCount}
+              clipboardMode={clipboardMode}
               onSelect={onSelect}
               onPaste={onPaste}
+              onDropFiles={onDropFiles}
             />
           ))}
         </div>
@@ -121,15 +157,26 @@ export default function FolderTree() {
     folders,
     folderFilter,
     clipboardFiles,
+    clipboardMode,
     handlePasteFiles,
+    requestMoveFiles,
     handleRemoveRoot,
     dispatch,
   } = useGallery();
+  const [dragOverRootId, setDragOverRootId] = useState(null);
 
   const rootTrees = useMemo(
     () => roots.map((root) => ({ root, tree: buildRootTree(root, folders, files) })),
     [roots, folders, files],
   );
+
+  const handleDropIdsToFolder = (ids, destDir, destName) => {
+    const idSet = new Set(ids);
+    const draggedEntries = files.filter((f) => idSet.has(f.id));
+    if (draggedEntries.length > 0) {
+      requestMoveFiles(draggedEntries, destDir, destName);
+    }
+  };
 
   if (roots.length === 0) return null;
 
@@ -158,8 +205,25 @@ export default function FolderTree() {
           return (
             <div key={root.id} className="tree-root-group">
               <div
-                className={`tree-row tree-root-header ${folderFilter === tree.folderKey ? 'active' : ''}`}
+                className={`tree-row tree-root-header ${folderFilter === tree.folderKey ? 'active' : ''} ${dragOverRootId === root.id ? 'drag-over' : ''}`}
                 onClick={() => dispatch({ type: 'SET_FOLDER_FILTER', value: tree.folderKey })}
+                onDragOver={(e) => {
+                  if (!root.rootPath) return;
+                  e.preventDefault();
+                  setDragOverRootId(root.id);
+                }}
+                onDragLeave={() => setDragOverRootId(null)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragOverRootId(null);
+                  if (!root.rootPath) return;
+                  try {
+                    const ids = JSON.parse(e.dataTransfer.getData('application/x-img-gallery-ids'));
+                    handleDropIdsToFolder(ids, root.rootPath, root.folderName);
+                  } catch {
+                    // ignore
+                  }
+                }}
                 title={root.rootPath || root.folderName}
               >
                 <span className="tree-arrow">💽</span>
@@ -169,13 +233,13 @@ export default function FolderTree() {
                   <button
                     type="button"
                     className="tree-paste-btn"
-                    title={`Paste ${clipboardFiles.length} file(s) into ${root.folderName}`}
+                    title={`${clipboardMode === 'move' ? 'Move' : 'Paste'} ${clipboardFiles.length} file(s) into ${root.folderName}`}
                     onClick={(e) => {
                       e.stopPropagation();
                       handlePasteFiles(root.rootPath);
                     }}
                   >
-                    📥
+                    {clipboardMode === 'move' ? '✂' : '📥'}
                   </button>
                 )}
                 {roots.length > 1 && (
@@ -200,8 +264,10 @@ export default function FolderTree() {
                   depth={0}
                   activeFolder={folderFilter}
                   clipboardCount={clipboardFiles.length}
+                  clipboardMode={clipboardMode}
                   onSelect={(key) => dispatch({ type: 'SET_FOLDER_FILTER', value: key })}
                   onPaste={(destDir) => handlePasteFiles(destDir)}
+                  onDropFiles={handleDropIdsToFolder}
                 />
               ))}
             </div>

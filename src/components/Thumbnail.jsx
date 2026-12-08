@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, memo } from 'react';
 import { createPreviewURL, revokePreviewURL } from '../services/fileService.js';
-import { getThumbnailUrl } from '../services/apiService.js';
+import { getApiAuthToken, getThumbnailUrl } from '../services/apiService.js';
 import { FILE_TYPE, formatFileSize } from '../utils/constants.js';
 
 const Thumbnail = memo(function Thumbnail({
@@ -12,16 +12,24 @@ const Thumbnail = memo(function Thumbnail({
   onToggleSelect,
   onToggleFavorite,
   onShowInfo,
+  onDragStartEntry,
   onClick,
 }) {
   const [url, setUrl] = useState(null);
   const urlRef = useRef(null);
 
   useEffect(() => {
-    const sharpThumbUrl = getThumbnailUrl(entry);
-    if (sharpThumbUrl) {
-      setUrl(sharpThumbUrl);
-      return undefined;
+    let cancelled = false;
+
+    if (entry.type === FILE_TYPE.IMAGE && entry.mediaUrl && entry.path) {
+      getApiAuthToken().then((token) => {
+        if (cancelled) return;
+        const sharpThumbUrl = getThumbnailUrl(entry, token);
+        setUrl(sharpThumbUrl || entry.mediaUrl);
+      });
+      return () => {
+        cancelled = true;
+      };
     }
 
     const objectUrl = createPreviewURL(entry.mediaUrl || entry.file);
@@ -29,6 +37,7 @@ const Thumbnail = memo(function Thumbnail({
     setUrl(objectUrl);
 
     return () => {
+      cancelled = true;
       if (urlRef.current) {
         revokePreviewURL(urlRef.current);
       }
@@ -63,6 +72,8 @@ const Thumbnail = memo(function Thumbnail({
   return (
     <div
       className={`thumbnail-card ${isSelected ? 'selected' : ''} ${showCheckboxes ? 'show-checkboxes' : ''}`}
+      draggable={Boolean(entry.path)}
+      onDragStart={(e) => onDragStartEntry?.(entry, e)}
       onClick={handleCardClick}
     >
       <div className="thumbnail-media">

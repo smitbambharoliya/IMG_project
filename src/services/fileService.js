@@ -298,6 +298,42 @@ export async function copyFile(entries, destDir = null) {
 }
 
 /**
+ * Check whether moving files to destDir has filename conflicts.
+ */
+export async function checkMoveConflicts(entries, destDir) {
+  const list = Array.isArray(entries) ? entries : [entries];
+  if (!isElectron()) {
+    throw new Error('Move is only supported in the Electron desktop app.');
+  }
+  return window.electronAPI.checkMoveConflicts(
+    list.map((e) => e.path),
+    destDir,
+  );
+}
+
+/**
+ * Move files to destDir with conflictMode: 'replace' | 'skip' | 'keepBoth'.
+ */
+export async function moveFiles(entries, destDir, conflictMode = 'keepBoth') {
+  const list = Array.isArray(entries) ? entries : [entries];
+  if (!isElectron()) {
+    throw new Error('Move is only supported in the Electron desktop app.');
+  }
+  return window.electronAPI.moveFiles(
+    list.map((e) => e.path),
+    destDir,
+    conflictMode,
+  );
+}
+
+export function subscribeOperationProgress(callback) {
+  if (!isElectron() || !window.electronAPI?.onOperationProgress) {
+    return () => {};
+  }
+  return window.electronAPI.onOperationProgress(callback);
+}
+
+/**
  * Reveal a file in its parent folder.
  * Phase 1-3 (Browser): Browsers cannot open Windows Explorer, so we copy the path
  * and return a message. Phase 4 (Electron) will swap this for shell.showItemInFolder().

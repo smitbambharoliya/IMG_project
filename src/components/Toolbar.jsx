@@ -11,6 +11,7 @@ export default function Toolbar() {
     selectedIds,
     selectionMode,
     clipboardFiles,
+    clipboardMode,
     searchQuery,
     typeFilter,
     sizeFilter,
@@ -52,7 +53,12 @@ export default function Toolbar() {
 
   const handleCopySelected = () => {
     const selected = files.filter((f) => selectedIds.has(f.id));
-    handleCopyToClipboard(selected);
+    handleCopyToClipboard(selected, 'copy');
+  };
+
+  const handleCutSelected = () => {
+    const selected = files.filter((f) => selectedIds.has(f.id));
+    handleCopyToClipboard(selected, 'move');
   };
 
   const handleDeleteSelected = async () => {
@@ -253,6 +259,9 @@ export default function Toolbar() {
               <button className="btn btn-primary btn-sm" onClick={handleCopySelected}>
                 📋 Copy ({selectedIds.size})
               </button>
+              <button className="btn btn-secondary btn-sm" onClick={handleCutSelected}>
+                ✂ Cut ({selectedIds.size})
+              </button>
               <button className="btn btn-danger btn-sm" onClick={handleDeleteSelected}>
                 🗑 Delete Selected ({selectedIds.size})
               </button>
@@ -262,15 +271,19 @@ export default function Toolbar() {
           {clipboardFiles.length > 0 && (
             <>
               <button className="btn btn-success btn-sm" onClick={() => handlePasteFiles()}>
-                📥 Paste {clipboardFiles.length} File{clipboardFiles.length > 1 ? 's' : ''} Here
+                {clipboardMode === 'move'
+                  ? `✂ Move ${clipboardFiles.length} File${clipboardFiles.length > 1 ? 's' : ''} Here`
+                  : `📥 Paste ${clipboardFiles.length} File${clipboardFiles.length > 1 ? 's' : ''} Here`}
               </button>
-              <button
-                className="btn btn-secondary btn-sm"
-                onClick={() => handlePasteFiles(null, true)}
-                title="Choose any folder on any drive to paste into"
-              >
-                📂 Paste Into…
-              </button>
+              {clipboardMode === 'copy' && (
+                <button
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => handlePasteFiles(null, true)}
+                  title="Choose any folder on any drive to paste into"
+                >
+                  📂 Paste Into…
+                </button>
+              )}
               <button
                 className="btn btn-secondary btn-sm"
                 onClick={() => dispatch({ type: 'CLEAR_CLIPBOARD' })}

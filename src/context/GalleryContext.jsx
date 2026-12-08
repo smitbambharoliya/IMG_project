@@ -1,5 +1,14 @@
 import { createContext, useContext, useReducer, useCallback, useMemo, useEffect } from 'react';
-import { openFolder, readFiles, deleteFile, copyFile, showInFolder } from '../services/fileService.js';
+import {
+  openFolder,
+  readFiles,
+  deleteFile,
+  copyFile,
+  showInFolder,
+  checkMoveConflicts,
+  moveFiles,
+  subscribeOperationProgress,
+} from '../services/fileService.js';
 import {
   checkBackendHealth,
   syncFilesToBackend,
@@ -32,6 +41,9 @@ const initialState = {
   lastSelectedId: null,
   selectionMode: false,
   clipboardFiles: [],
+  clipboardMode: 'copy',
+  pendingMove: null,
+  operationProgress: null,
   favorites: new Set(),
   fileTags: {},
   albums: [],
@@ -220,9 +232,17 @@ function reducer(state, action) {
     case 'TOGGLE_SELECTION_MODE':
       return { ...state, selectionMode: !state.selectionMode };
     case 'SET_CLIPBOARD':
-      return { ...state, clipboardFiles: action.files };
+      return {
+        ...state,
+        clipboardFiles: action.files,
+        clipboardMode: action.mode || 'copy',
+      };
     case 'CLEAR_CLIPBOARD':
-      return { ...state, clipboardFiles: [] };
+      return { ...state, clipboardFiles: [], clipboardMode: 'copy' };
+    case 'SET_PENDING_MOVE':
+      return { ...state, pendingMove: action.payload };
+    case 'SET_OPERATION_PROGRESS':
+      return { ...state, operationProgress: action.progress };
     case 'SET_SEARCH':
       return { ...state, searchQuery: action.value };
     case 'SET_TYPE_FILTER':
@@ -270,6 +290,9 @@ export function GalleryProvider({ children }) {
           if (meta) dispatch({ type: 'HYDRATE_METADATA', ...meta });
         });
       }
+    });
+    return subscribeOperationProgress((progress) => {
+      dispatch({ type: 'SET_OPERATION_PROGRESS', progress });
     });
   }, []);
 
@@ -357,17 +380,130 @@ export function GalleryProvider({ children }) {
     }
   }, []);
 
-  const handleCopyToClipboard = useCallback((entries) => {
+  const handleCopyToClipboard = useCallback((entries, mode = 'copy') => {
     const list = Array.isArray(entries) ? entries : [entries];
     if (list.length === 0) return;
 
     dispatch({ type: 'SET_ERROR', error: null });
-    dispatch({ type: 'SET_CLIPBOARD', files: list });
+    dispatch({ type: 'SET_CLIPBOARD', files: list, mode });
     dispatch({
       type: 'SET_STATUS',
-      message: `📋 Copied ${list.length} file${list.length > 1 ? 's' : ''} — click "Paste into Folder…" to save.`,
+      message:
+        mode === 'move'
+          ? `✂ Cut ${list.length} file${list.length > 1 ? 's' : ''} — click "Move Here" or drop onto a folder.`
+          : `📋 Copied ${list.length} file${list.length > 1 ? 's' : ''} — click "Paste Here" or drop onto a folder.`,
     });
   }, []);
+
+  const mapFilesToLoadedRoots = useCallback(
+    (rawList) =>
+      rawList.map((nf) => {
+        const owningRoot = state.roots.find(
+          (r) => r.rootPath && nf.path.toLowerCase().startsWith(r.rootPath.toLowerCase()),
+        );
+        if (owningRoot) {
+          const rel = nf.path.slice(owningRoot.rootPath.length).replace(/^[/\\]+/, '');
+          const parts = rel.split(/[/\\]/);
+          parts.pop();
+          const relFolder = parts.length > 0 ? parts.join('/') : '(root)';
+          return {
+            ...nf,
+            rootId: owningRoot.id,
+            rootName: owningRoot.folderName,
+            relativePath: rel,
+            folder: relFolder,
+            folderKey: `${owningRoot.id}::${relFolder}`,
+          };
+        }
+        return nf;
+      }),
+    [state.roots],
+  );
+
+  const requestMoveFiles = useCallback(async (entries, destDir, destFolderName) => {
+    const list = Array.isArray(entries) ? entries : [entries];
+    if (list.length === 0 || !destDir) return;
+
+    try {
+      dispatch({ type: 'SET_ERROR', error: null });
+      const check = await checkMoveConflicts(list, destDir);
+      dispatch({
+        type: 'SET_PENDING_MOVE',
+        payload: {
+          entries: list,
+          destDir: check.destDir,
+          destFolderName: destFolderName || check.destDir,
+          conflicts: check.conflicts || [],
+        },
+      });
+    } catch (err) {
+      dispatch({ type: 'SET_ERROR', error: err.message });
+    }
+  }, []);
+
+  const cancelPendingMove = useCallback(() => {
+    dispatch({ type: 'SET_PENDING_MOVE', payload: null });
+  }, []);
+
+  const confirmMoveFiles = useCallback(
+    async (conflictMode = 'keepBoth') => {
+      const pending = state.pendingMove;
+      if (!pending) return false;
+
+      dispatch({ type: 'SET_PENDING_MOVE', payload: null });
+      dispatch({
+        type: 'SET_OPERATION_PROGRESS',
+        progress: { operation: 'move', current: 0, total: pending.entries.length, fileName: '' },
+      });
+
+      try {
+        const result = await moveFiles(pending.entries, pending.destDir, conflictMode);
+        const movedOldPaths = new Set((result.moved || []).map((m) => m.oldPath));
+        const removedIds = pending.entries
+          .filter((e) => movedOldPaths.has(e.path))
+          .map((e) => e.id);
+
+        if (removedIds.length > 0) {
+          dispatch({ type: 'REMOVE_FILES', ids: removedIds });
+          for (const oldPath of movedOldPaths) {
+            await deleteFileFromBackend(oldPath);
+          }
+        }
+
+        const addedEntries = mapFilesToLoadedRoots((result.moved || []).map((m) => m.newFile));
+        if (addedEntries.length > 0) {
+          dispatch({ type: 'ADD_FILES', files: addedEntries });
+          syncFilesToBackend(addedEntries);
+        }
+
+        if (state.clipboardMode === 'move') {
+          dispatch({ type: 'CLEAR_CLIPBOARD' });
+        }
+
+        const movedCount = result.moved?.length || 0;
+        const skippedCount = result.skipped?.length || 0;
+        const errCount = result.errors?.length || 0;
+
+        dispatch({
+          type: 'SET_STATUS',
+          message: `✅ Moved ${movedCount} file${movedCount !== 1 ? 's' : ''} to "${result.destFolder}"${skippedCount ? ` (${skippedCount} skipped)` : ''}.`,
+        });
+        if (errCount > 0) {
+          dispatch({
+            type: 'SET_ERROR',
+            error: `${errCount} file(s) failed to move: ${result.errors[0].error}`,
+          });
+        }
+        return true;
+      } catch (err) {
+        dispatch({ type: 'SET_ERROR', error: err.message });
+        return false;
+      } finally {
+        dispatch({ type: 'SET_OPERATION_PROGRESS', progress: null });
+      }
+    },
+    [state.pendingMove, state.clipboardMode, mapFilesToLoadedRoots],
+  );
 
   const handlePasteFiles = useCallback(async (explicitDestDir = null, useDialog = false) => {
     if (state.clipboardFiles.length === 0) return false;
@@ -394,32 +530,18 @@ export function GalleryProvider({ children }) {
       }
     }
 
+    if (state.clipboardMode === 'move' && destDir) {
+      await requestMoveFiles(state.clipboardFiles, destDir);
+      return true;
+    }
+
     try {
       dispatch({ type: 'SET_ERROR', error: null });
       const result = await copyFile(state.clipboardFiles, useDialog ? null : destDir);
       if (!result) return false;
 
       if (result.newFiles?.length > 0) {
-        const adjustedFiles = result.newFiles.map((nf) => {
-          const owningRoot = state.roots.find(
-            (r) => r.rootPath && nf.path.toLowerCase().startsWith(r.rootPath.toLowerCase()),
-          );
-          if (owningRoot) {
-            const rel = nf.path.slice(owningRoot.rootPath.length).replace(/^[/\\]+/, '');
-            const parts = rel.split(/[/\\]/);
-            parts.pop();
-            const relFolder = parts.length > 0 ? parts.join('/') : '(root)';
-            return {
-              ...nf,
-              rootId: owningRoot.id,
-              rootName: owningRoot.folderName,
-              relativePath: rel,
-              folder: relFolder,
-              folderKey: `${owningRoot.id}::${relFolder}`,
-            };
-          }
-          return nf;
-        });
+        const adjustedFiles = mapFilesToLoadedRoots(result.newFiles);
         dispatch({ type: 'ADD_FILES', files: adjustedFiles });
         syncFilesToBackend(adjustedFiles);
       }
@@ -433,7 +555,16 @@ export function GalleryProvider({ children }) {
       dispatch({ type: 'SET_ERROR', error: err.message });
       return false;
     }
-  }, [state.clipboardFiles, state.folderFilter, state.folders, state.rootPath, state.roots]);
+  }, [
+    state.clipboardFiles,
+    state.clipboardMode,
+    state.folderFilter,
+    state.folders,
+    state.rootPath,
+    state.roots,
+    mapFilesToLoadedRoots,
+    requestMoveFiles,
+  ]);
 
   const handleShowInFolder = useCallback(async (entry) => {
     const result = await showInFolder(entry);
@@ -625,6 +756,9 @@ export function GalleryProvider({ children }) {
     handleDeleteFiles,
     handleCopyToClipboard,
     handlePasteFiles,
+    requestMoveFiles,
+    confirmMoveFiles,
+    cancelPendingMove,
     handleShowInFolder,
     handleToggleFavorite,
     handleAddTag,

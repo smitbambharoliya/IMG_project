@@ -3,6 +3,7 @@ import { useGallery } from '../context/GalleryContext.jsx';
 import Thumbnail from './Thumbnail.jsx';
 import Preview from './Preview.jsx';
 import FileInfo from './FileInfo.jsx';
+import MoveConfirmModal from './MoveConfirmModal.jsx';
 
 export default function GalleryGrid() {
   const {
@@ -28,6 +29,7 @@ export default function GalleryGrid() {
     isLoading,
     error,
     statusMessage,
+    operationProgress,
     dispatch,
   } = useGallery();
   const [previewIndex, setPreviewIndex] = useState(null);
@@ -80,6 +82,14 @@ export default function GalleryGrid() {
     }
   };
 
+  const handleDragStartEntry = (entry, e) => {
+    const dragIds = selectedIds.has(entry.id)
+      ? Array.from(selectedIds)
+      : [entry.id];
+    e.dataTransfer.setData('application/x-img-gallery-ids', JSON.stringify(dragIds));
+    e.dataTransfer.effectAllowed = 'move';
+  };
+
   if (isLoading) {
     return <div className="gallery-message">⏳ Scanning folder…</div>;
   }
@@ -125,6 +135,15 @@ export default function GalleryGrid() {
         </div>
       )}
 
+      {operationProgress && (
+        <div className="gallery-banner info">
+          <span>
+            ⏳ Moving {operationProgress.current} / {operationProgress.total}
+            {operationProgress.fileName ? ` — ${operationProgress.fileName}` : '…'}
+          </span>
+        </div>
+      )}
+
       <div className="gallery-status">
         🖼 Showing {filteredFiles.length} of {files.length} file{files.length !== 1 ? 's' : ''}
       </div>
@@ -164,6 +183,7 @@ export default function GalleryGrid() {
               onToggleSelect={(id, e) => handleSelectWithModifiers(id, e)}
               onToggleFavorite={handleToggleFavorite}
               onShowInfo={setInfoEntry}
+              onDragStartEntry={handleDragStartEntry}
               onClick={handleThumbnailClick}
             />
           ))}
@@ -187,6 +207,8 @@ export default function GalleryGrid() {
       {infoEntry && (
         <FileInfo entry={infoEntry} onClose={() => setInfoEntry(null)} />
       )}
+
+      <MoveConfirmModal />
     </>
   );
 }
