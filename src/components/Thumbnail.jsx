@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, memo } from 'react';
 import { createPreviewURL, revokePreviewURL } from '../services/fileService.js';
 import { getApiAuthToken, getThumbnailUrl } from '../services/apiService.js';
-import { FILE_TYPE, formatFileSize } from '../utils/constants.js';
+import { FILE_TYPE, formatFileSize, getFileBadgeInfo } from '../utils/constants.js';
+import { renderPdfFirstPageThumbnail } from '../utils/pdfRenderer.js';
 
 const Thumbnail = memo(function Thumbnail({
   entry,
@@ -12,6 +13,7 @@ const Thumbnail = memo(function Thumbnail({
   onToggleSelect,
   onToggleFavorite,
   onShowInfo,
+  onOpenExternal,
   onDragStartEntry,
   onClick,
 }) {
@@ -32,16 +34,37 @@ const Thumbnail = memo(function Thumbnail({
       };
     }
 
-    const objectUrl = createPreviewURL(entry.mediaUrl || entry.file);
-    urlRef.current = objectUrl;
-    setUrl(objectUrl);
-
-    return () => {
-      cancelled = true;
-      if (urlRef.current) {
-        revokePreviewURL(urlRef.current);
+    if (entry.type === FILE_TYPE.PDF) {
+      const source = entry.mediaUrl || entry.file;
+      if (source) {
+        renderPdfFirstPageThumbnail(entry.id, source, 300)
+          .then((dataUrl) => {
+            if (!cancelled) setUrl(dataUrl);
+          })
+          .catch(() => {
+            if (!cancelled) setUrl(null);
+          });
       }
-    };
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    if (entry.type === FILE_TYPE.IMAGE || entry.type === FILE_TYPE.VIDEO) {
+      const objectUrl = createPreviewURL(entry.mediaUrl || entry.file);
+      urlRef.current = objectUrl;
+      setUrl(objectUrl);
+
+      return () => {
+        cancelled = true;
+        if (urlRef.current) {
+          revokePreviewURL(urlRef.current);
+        }
+      };
+    }
+
+    setUrl(null);
+    return undefined;
   }, [entry]);
 
   const handleImageError = () => {
@@ -68,6 +91,17 @@ const Thumbnail = memo(function Thumbnail({
     e.stopPropagation();
     onShowInfo(entry);
   };
+
+  const handleOpenClick = (e) => {
+    e.stopPropagation();
+    onOpenExternal?.(entry);
+  };
+
+  const badge = getFileBadgeInfo(entry.ext, entry.type);
+  const isDocOrOther =
+    entry.type === FILE_TYPE.DOCUMENT ||
+    entry.type === FILE_TYPE.AUDIO ||
+    entry.type === FILE_TYPE.OTHER;
 
   return (
     <div
@@ -106,12 +140,35 @@ const Thumbnail = memo(function Thumbnail({
 
         {entry.type === FILE_TYPE.VIDEO ? (
           <video src={url} muted preload="metadata" />
-        ) : (
+        ) : entry.type === FILE_TYPE.IMAGE ? (
           <img src={url} alt={entry.name} loading="lazy" onError={handleImageError} />
+        ) : entry.type === FILE_TYPE.PDF && url ? (
+          <img src={url} alt={entry.name} loading="lazy" />
+        ) : (
+          <div className="doc-thumb-placeholder" style={{ borderColor: badge.color }}>
+            <span className="doc-thumb-icon">{badge.icon}</span>
+            <span className="doc-thumb-ext" style={{ background: badge.color }}>
+              {badge.label}
+            </span>
+            {isDocOrOther && entry.path && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm doc-open-btn"
+                onClick={handleOpenClick}
+              >
+                ↗ Open
+              </button>
+            )}
+          </div>
         )}
 
         {entry.type === FILE_TYPE.VIDEO && (
           <span className="badge badge-video">▶ Video</span>
+        )}
+        {entry.type === FILE_TYPE.PDF && (
+          <span className="badge" style={{ background: '#e54545', color: '#fff' }}>
+            PDF
+          </span>
         )}
       </div>
 

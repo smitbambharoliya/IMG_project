@@ -1,9 +1,22 @@
-import { useState } from 'react';
+import { useState, forwardRef } from 'react';
+import { VirtuosoGrid } from 'react-virtuoso';
 import { useGallery } from '../context/GalleryContext.jsx';
 import Thumbnail from './Thumbnail.jsx';
 import Preview from './Preview.jsx';
 import FileInfo from './FileInfo.jsx';
 import MoveConfirmModal from './MoveConfirmModal.jsx';
+
+const GridList = forwardRef(({ style, children, ...props }, ref) => (
+  <div ref={ref} {...props} style={style} className="gallery-grid">
+    {children}
+  </div>
+));
+
+const GridItem = ({ children, ...props }) => (
+  <div {...props} className="gallery-grid-item">
+    {children}
+  </div>
+);
 
 export default function GalleryGrid() {
   const {
@@ -26,6 +39,7 @@ export default function GalleryGrid() {
     handleCopyToClipboard,
     handlePasteFiles,
     handleShowInFolder,
+    handleOpenInDefaultApp,
     isLoading,
     error,
     statusMessage,
@@ -171,23 +185,32 @@ export default function GalleryGrid() {
           )}
         </div>
       ) : (
-        <div className="gallery-grid">
-          {filteredFiles.map((entry) => (
-            <Thumbnail
-              key={entry.id}
-              entry={entry}
-              isSelected={selectedIds.has(entry.id)}
-              isFavorite={favorites.has(entry.id)}
-              showCheckboxes={selectionMode || selectedIds.size > 0}
-              tags={fileTags[entry.id] || []}
-              onToggleSelect={(id, e) => handleSelectWithModifiers(id, e)}
-              onToggleFavorite={handleToggleFavorite}
-              onShowInfo={setInfoEntry}
-              onDragStartEntry={handleDragStartEntry}
-              onClick={handleThumbnailClick}
-            />
-          ))}
-        </div>
+        <VirtuosoGrid
+          useWindowScroll
+          totalCount={filteredFiles.length}
+          overscan={400}
+          components={{ List: GridList, Item: GridItem }}
+          computeItemKey={(index) => filteredFiles[index]?.id || index}
+          itemContent={(index) => {
+            const entry = filteredFiles[index];
+            if (!entry) return null;
+            return (
+              <Thumbnail
+                entry={entry}
+                isSelected={selectedIds.has(entry.id)}
+                isFavorite={favorites.has(entry.id)}
+                showCheckboxes={selectionMode || selectedIds.size > 0}
+                tags={fileTags[entry.id] || []}
+                onToggleSelect={(id, e) => handleSelectWithModifiers(id, e)}
+                onToggleFavorite={handleToggleFavorite}
+                onShowInfo={setInfoEntry}
+                onOpenExternal={handleOpenInDefaultApp}
+                onDragStartEntry={handleDragStartEntry}
+                onClick={handleThumbnailClick}
+              />
+            );
+          }}
+        />
       )}
 
       {activePreviewEntry && (
@@ -198,6 +221,7 @@ export default function GalleryGrid() {
           onNext={handleNext}
           onCopy={() => handleCopyToClipboard([activePreviewEntry])}
           onShowInFolder={() => handleShowInFolder(activePreviewEntry)}
+          onOpenExternal={() => handleOpenInDefaultApp(activePreviewEntry)}
           onDelete={() => handleDeleteFromPreview(activePreviewEntry)}
           current={previewIndex + 1}
           total={filteredFiles.length}

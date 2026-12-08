@@ -138,9 +138,9 @@ export async function openFolder() {
  * @param {function} onProgress  — called with (count) after each file found
  * @returns {Promise<Array>}
  */
-export async function readFiles(source, onProgress) {
+export async function readFiles(source, onProgress, existingMap = {}) {
   if (isElectron() && source.mode === 'electron') {
-    const data = await window.electronAPI.readFiles(source.folderPath);
+    const data = await window.electronAPI.readFiles(source.folderPath, existingMap);
     onProgress?.(data.files.length);
     return data;
   }
@@ -333,6 +333,37 @@ export function subscribeOperationProgress(callback) {
   return window.electronAPI.onOperationProgress(callback);
 }
 
+export async function scanWholePc(existingMap = {}) {
+  if (!isElectron() || !window.electronAPI?.scanPc) {
+    throw new Error('Scan My PC is only supported in the Electron desktop app.');
+  }
+  return window.electronAPI.scanPc(existingMap);
+}
+
+export async function cancelActiveScan() {
+  if (!isElectron() || !window.electronAPI?.cancelScan) return false;
+  return window.electronAPI.cancelScan();
+}
+
+export async function watchFolders(rootPaths) {
+  if (!isElectron() || !window.electronAPI?.watchFolders) return false;
+  return window.electronAPI.watchFolders(rootPaths);
+}
+
+export function subscribeScanProgress(callback) {
+  if (!isElectron() || !window.electronAPI?.onScanProgress) {
+    return () => {};
+  }
+  return window.electronAPI.onScanProgress(callback);
+}
+
+export function subscribeWatcherEvents(callback) {
+  if (!isElectron() || !window.electronAPI?.onWatcherEvent) {
+    return () => {};
+  }
+  return window.electronAPI.onWatcherEvent(callback);
+}
+
 /**
  * Reveal a file in its parent folder.
  * Phase 1-3 (Browser): Browsers cannot open Windows Explorer, so we copy the path
@@ -359,6 +390,16 @@ export async function showInFolder(entry) {
     path: fullDisplayPath,
     message: `Path copied: "${fullDisplayPath}" (Opening Windows Explorer directly will be enabled in Phase 4 Electron).`,
   };
+}
+
+/**
+ * Open a file (PDF, PPTX, DOCX, XLSX, etc.) in its default Windows program.
+ */
+export async function openWithDefaultApp(entry) {
+  if (!isElectron() || !window.electronAPI?.openFile) {
+    throw new Error('Opening files in default Windows program requires the Electron desktop app.');
+  }
+  return window.electronAPI.openFile(entry.path);
 }
 
 /**

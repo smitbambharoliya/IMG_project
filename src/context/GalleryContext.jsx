@@ -5,9 +5,15 @@ import {
   deleteFile,
   copyFile,
   showInFolder,
+  openWithDefaultApp,
   checkMoveConflicts,
   moveFiles,
   subscribeOperationProgress,
+  scanWholePc,
+  cancelActiveScan,
+  watchFolders,
+  subscribeScanProgress,
+  subscribeWatcherEvents,
 } from '../services/fileService.js';
 import {
   checkBackendHealth,
@@ -34,6 +40,7 @@ const initialState = {
   folderName: null,
   isLoading: false,
   scanCount: 0,
+  scanFolder: '',
   error: null,
   statusMessage: null,
   backendStatus: null,
@@ -84,7 +91,11 @@ function reducer(state, action) {
         folderFilter: 'all',
       };
     case 'SCAN_PROGRESS':
-      return { ...state, scanCount: action.count };
+      return {
+        ...state,
+        scanCount: action.count ?? state.scanCount,
+        scanFolder: action.currentFolder ?? state.scanFolder,
+      };
     case 'SCAN_COMPLETE': {
       const rootEntry = {
         id: action.rootId,
@@ -200,6 +211,13 @@ function reducer(state, action) {
         files: [...state.files, ...uniqueNew],
       };
     }
+    case 'REMOVE_FILES_BY_PATH': {
+      const removedPath = action.path;
+      return {
+        ...state,
+        files: state.files.filter((f) => f.path !== removedPath),
+      };
+    }
     case 'REMOVE_FILES': {
       const removedSet = new Set(action.ids);
       const nextSelected = new Set(state.selectedIds);
@@ -291,10 +309,70 @@ export function GalleryProvider({ children }) {
         });
       }
     });
-    return subscribeOperationProgress((progress) => {
+    const unsubOp = subscribeOperationProgress((progress) => {
       dispatch({ type: 'SET_OPERATION_PROGRESS', progress });
     });
+    const unsubScan = subscribeScanProgress(({ filesFound, currentFolder }) => {
+      dispatch({ type: 'SCAN_PROGRESS', count: filesFound, currentFolder });
+    });
+    return () => {
+      unsubOp();
+      unsubScan();
+    };
   }, []);
+
+  useEffect(() => {
+    const rootPaths = state.roots.map((r) => r.rootPath).filter(Boolean);
+    watchFolders(rootPaths);
+  }, [state.roots]);
+
+  useEffect(() => {
+    return subscribeWatcherEvents((payload) => {
+      if (payload.event === 'add' && payload.file) {
+        const nf = payload.file;
+        const owningRoot = state.roots.find(
+          (r) => r.rootPath && nf.path.toLowerCase().startsWith(r.rootPath.toLowerCase()),
+        );
+        const mapped = owningRoot
+          ? {
+              ...nf,
+              rootId: owningRoot.id,
+              rootName: owningRoot.folderName,
+              relativePath: nf.path.slice(owningRoot.rootPath.length).replace(/^[/\\]+/, ''),
+              folder: (() => {
+                const parts = nf.path
+                  .slice(owningRoot.rootPath.length)
+                  .replace(/^[/\\]+/, '')
+                  .split(/[/\\]/);
+                parts.pop();
+                return parts.length > 0 ? parts.join('/') : '(root)';
+              })(),
+              folderKey: (() => {
+                const parts = nf.path
+                  .slice(owningRoot.rootPath.length)
+                  .replace(/^[/\\]+/, '')
+                  .split(/[/\\]/);
+                parts.pop();
+                return `${owningRoot.id}::${parts.length > 0 ? parts.join('/') : '(root)'}`;
+              })(),
+            }
+          : nf;
+        dispatch({ type: 'ADD_FILES', files: [mapped] });
+        syncFilesToBackend([mapped]);
+      } else if (payload.event === 'unlink' && payload.path) {
+        dispatch({ type: 'REMOVE_FILES_BY_PATH', path: payload.path });
+        deleteFileFromBackend(payload.path);
+      }
+    });
+  }, [state.roots]);
+
+  const buildExistingMap = useCallback(() => {
+    const map = {};
+    for (const f of state.files) {
+      if (f.path) map[f.path] = f.lastModified;
+    }
+    return map;
+  }, [state.files]);
 
   const handleOpenFolder = useCallback(async (append = false) => {
     try {
@@ -303,9 +381,13 @@ export function GalleryProvider({ children }) {
 
       dispatch({ type: 'SCAN_START', append });
 
-      const data = await readFiles(source, (count) => {
-        dispatch({ type: 'SCAN_PROGRESS', count });
-      });
+      const data = await readFiles(
+        source,
+        (count) => {
+          dispatch({ type: 'SCAN_PROGRESS', count });
+        },
+        buildExistingMap(),
+      );
 
       const rawFiles = Array.isArray(data) ? data : data.files;
       const rawFolders = Array.isArray(data) ? [] : data.folders;
@@ -334,7 +416,9 @@ export function GalleryProvider({ children }) {
         rootPath,
         folderName: source.folderName,
       });
-      syncFilesToBackend(files).then((res) => {
+
+      const changedFiles = files.filter((f) => f.isChanged !== false);
+      syncFilesToBackend(changedFiles.length > 0 ? changedFiles : files).then((res) => {
         if (res?.ok) {
           checkBackendHealth().then((status) => {
             dispatch({ type: 'SET_BACKEND_STATUS', status });
@@ -348,6 +432,67 @@ export function GalleryProvider({ children }) {
       console.error('Open folder error:', err);
       dispatch({ type: 'SCAN_ERROR', error: err.message });
     }
+  }, [buildExistingMap]);
+
+  const handleScanMyPc = useCallback(async () => {
+    try {
+      dispatch({ type: 'SCAN_START', append: false });
+      const { cancelled, results } = await scanWholePc(buildExistingMap());
+
+      let isFirst = true;
+      const allChanged = [];
+      for (const res of results) {
+        const rootId = res.rootPath;
+        const mappedFiles = res.files.map((f) => ({
+          ...f,
+          rootId,
+          rootName: res.folderName,
+          folderKey: `${rootId}::${f.folder || '(root)'}`,
+        }));
+        const mappedFolders = res.folders.map((fl) => ({
+          ...fl,
+          rootId,
+          folderKey: `${rootId}::${fl.relativePath}`,
+        }));
+        dispatch({
+          type: 'SCAN_COMPLETE',
+          append: !isFirst,
+          rootId,
+          files: mappedFiles,
+          folders: mappedFolders,
+          rootPath: res.rootPath,
+          folderName: res.folderName,
+        });
+        isFirst = false;
+        allChanged.push(...mappedFiles.filter((f) => f.isChanged !== false));
+      }
+
+      if (results.length === 0) {
+        dispatch({ type: 'SCAN_ERROR', error: cancelled ? 'Scan cancelled.' : 'No media files found on PC.' });
+      } else {
+        dispatch({
+          type: 'SET_STATUS',
+          message: cancelled
+            ? `⏹ Scan cancelled (${results.reduce((s, r) => s + r.files.length, 0)} files loaded so far).`
+            : `💻 PC Scan complete — ${allChanged.length} new/updated file(s) indexed.`,
+        });
+        if (allChanged.length > 0) {
+          syncFilesToBackend(allChanged).then((res) => {
+            if (res?.ok) {
+              checkBackendHealth().then((status) => {
+                dispatch({ type: 'SET_BACKEND_STATUS', status });
+              });
+            }
+          });
+        }
+      }
+    } catch (err) {
+      dispatch({ type: 'SCAN_ERROR', error: err.message });
+    }
+  }, [buildExistingMap]);
+
+  const handleCancelScan = useCallback(async () => {
+    await cancelActiveScan();
   }, []);
 
   const handleRemoveRoot = useCallback((rootId) => {
@@ -571,6 +716,15 @@ export function GalleryProvider({ children }) {
     dispatch({ type: 'SET_STATUS', message: `📂 ${result.message}` });
   }, []);
 
+  const handleOpenInDefaultApp = useCallback(async (entry) => {
+    try {
+      dispatch({ type: 'SET_ERROR', error: null });
+      await openWithDefaultApp(entry);
+    } catch (err) {
+      dispatch({ type: 'SET_ERROR', error: err.message });
+    }
+  }, []);
+
   const handleToggleFavorite = useCallback(
     async (id) => {
       const nextFav = !state.favorites.has(id);
@@ -628,6 +782,22 @@ export function GalleryProvider({ children }) {
     dispatch({ type: 'CLEAR_SELECTION' });
   }, []);
 
+  const categoryCounts = useMemo(() => {
+    const counts = {
+      all: state.files.length,
+      image: 0,
+      video: 0,
+      pdf: 0,
+      document: 0,
+      audio: 0,
+      other: 0,
+    };
+    for (const f of state.files) {
+      if (counts[f.type] !== undefined) counts[f.type]++;
+    }
+    return counts;
+  }, [state.files]);
+
   const availableExtensions = useMemo(() => {
     const exts = new Set(state.files.map((f) => f.ext));
     return Array.from(exts).sort();
@@ -682,7 +852,7 @@ export function GalleryProvider({ children }) {
       }
 
       if (state.typeFilter !== 'all') {
-        if (state.typeFilter === 'image' || state.typeFilter === 'video') {
+        if (['image', 'video', 'pdf', 'document', 'audio', 'other'].includes(state.typeFilter)) {
           if (file.type !== state.typeFilter) return false;
         } else if (file.ext !== state.typeFilter) {
           return false;
@@ -748,10 +918,13 @@ export function GalleryProvider({ children }) {
   const value = {
     ...state,
     filteredFiles,
+    categoryCounts,
     availableExtensions,
     availableFolders,
     availableTags,
     handleOpenFolder,
+    handleScanMyPc,
+    handleCancelScan,
     handleRemoveRoot,
     handleDeleteFiles,
     handleCopyToClipboard,
@@ -760,6 +933,7 @@ export function GalleryProvider({ children }) {
     confirmMoveFiles,
     cancelPendingMove,
     handleShowInFolder,
+    handleOpenInDefaultApp,
     handleToggleFavorite,
     handleAddTag,
     handleRemoveTag,

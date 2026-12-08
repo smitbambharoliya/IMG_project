@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useGallery } from '../context/GalleryContext.jsx';
-import { SORT_KEYS } from '../utils/constants.js';
+import { CATEGORIES, SORT_KEYS } from '../utils/constants.js';
 import TagManager from './TagManager.jsx';
 import DuplicateFinder from './DuplicateFinder.jsx';
 
@@ -8,6 +8,7 @@ export default function Toolbar() {
   const {
     files,
     filteredFiles,
+    categoryCounts,
     selectedIds,
     selectionMode,
     clipboardFiles,
@@ -74,6 +75,20 @@ export default function Toolbar() {
   return (
     <>
       <div className="toolbar">
+        {/* Category Tabs */}
+        <div className="category-tabs">
+          {CATEGORIES.map((cat) => (
+            <button
+              key={cat.key}
+              className={`category-tab ${typeFilter === cat.key ? 'active' : ''}`}
+              onClick={() => dispatch({ type: 'SET_TYPE_FILTER', value: cat.key })}
+            >
+              {cat.label}
+              <span className="category-count">{categoryCounts[cat.key] ?? 0}</span>
+            </button>
+          ))}
+        </div>
+
         <div className="toolbar-row">
           {/* Search */}
           <div className="search-box">
@@ -109,11 +124,15 @@ export default function Toolbar() {
             className="toolbar-select"
             value={typeFilter}
             onChange={(e) => dispatch({ type: 'SET_TYPE_FILTER', value: e.target.value })}
-            title="Filter by type"
+            title="Filter by type or extension"
           >
             <option value="all">All Types</option>
-            <option value="image">Images Only</option>
+            <option value="image">Photos Only</option>
             <option value="video">Videos Only</option>
+            <option value="pdf">PDFs Only</option>
+            <option value="document">Documents Only</option>
+            <option value="audio">Music Only</option>
+            <option value="other">Others Only</option>
             {availableExtensions.map((ext) => (
               <option key={ext} value={ext}>
                 {ext.toUpperCase()}

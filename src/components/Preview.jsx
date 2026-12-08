@@ -1,6 +1,105 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { createPreviewURL, revokePreviewURL } from '../services/fileService.js';
-import { FILE_TYPE, formatFileSize } from '../utils/constants.js';
+import { FILE_TYPE, formatFileSize, getFileBadgeInfo } from '../utils/constants.js';
+import { loadPdfDocument } from '../utils/pdfRenderer.js';
+
+function PdfViewer({ source }) {
+  const canvasRef = useRef(null);
+  const [pdfDoc, setPdfDoc] = useState(null);
+  const [pageNum, setPageNum] = useState(1);
+  const [numPages, setNumPages] = useState(0);
+  const [scale, setScale] = useState(1.25);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    let loadedDoc = null;
+    setError(null);
+    setPageNum(1);
+
+    loadPdfDocument(source)
+      .then((doc) => {
+        if (!active) {
+          doc.destroy();
+          return;
+        }
+        loadedDoc = doc;
+        setPdfDoc(doc);
+        setNumPages(doc.numPages);
+      })
+      .catch((err) => {
+        if (active) setError(err.message || 'Could not load PDF');
+      });
+
+    return () => {
+      active = false;
+      loadedDoc?.destroy();
+    };
+  }, [source]);
+
+  useEffect(() => {
+    if (!pdfDoc || !canvasRef.current) return;
+    let cancelled = false;
+
+    pdfDoc.getPage(pageNum).then((page) => {
+      if (cancelled || !canvasRef.current) return;
+      const viewport = page.getViewport({ scale });
+      const canvas = canvasRef.current;
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      const ctx = canvas.getContext('2d');
+      page.render({ canvasContext: ctx, viewport });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [pdfDoc, pageNum, scale]);
+
+  if (error) {
+    return <div className="gallery-message error">❌ {error}</div>;
+  }
+
+  return (
+    <div className="pdf-viewer">
+      <div className="pdf-controls">
+        <button
+          className="btn btn-secondary btn-sm"
+          disabled={pageNum <= 1}
+          onClick={() => setPageNum((p) => Math.max(1, p - 1))}
+        >
+          ◀ Prev Page
+        </button>
+        <span>
+          Page {pageNum} / {numPages || '…'}
+        </span>
+        <button
+          className="btn btn-secondary btn-sm"
+          disabled={pageNum >= numPages}
+          onClick={() => setPageNum((p) => Math.min(numPages, p + 1))}
+        >
+          Next Page ▶
+        </button>
+        <button
+          className="btn btn-secondary btn-sm"
+          onClick={() => setScale((s) => Math.max(0.6, +(s - 0.2).toFixed(2)))}
+        >
+          −
+        </button>
+        <span>{Math.round(scale * 100)}%</span>
+        <button
+          className="btn btn-secondary btn-sm"
+          onClick={() => setScale((s) => Math.min(2.5, +(s + 0.2).toFixed(2)))}
+        >
+          +
+        </button>
+      </div>
+      <div className="pdf-canvas-wrap">
+        <canvas ref={canvasRef} className="pdf-canvas" />
+      </div>
+    </div>
+  );
+}
 
 export default function Preview({
   entry,
@@ -10,16 +109,28 @@ export default function Preview({
   onDelete,
   onCopy,
   onShowInFolder,
+  onOpenExternal,
   current,
   total,
 }) {
   const [url, setUrl] = useState(null);
+  const [textContent, setTextContent] = useState(null);
 
   useEffect(() => {
     const objectUrl = createPreviewURL(entry.mediaUrl || entry.file);
     setUrl(objectUrl);
+
+    if (entry.ext === '.txt') {
+      fetch(objectUrl)
+        .then((r) => r.text())
+        .then((txt) => setTextContent(txt.slice(0, 20000)))
+        .catch(() => setTextContent(null));
+    } else {
+      setTextContent(null);
+    }
+
     return () => revokePreviewURL(objectUrl);
-  }, [entry.mediaUrl, entry.file]);
+  }, [entry.mediaUrl, entry.file, entry.ext]);
 
   const handleKeyDown = useCallback(
     (e) => {
@@ -40,6 +151,8 @@ export default function Preview({
     };
   }, [handleKeyDown]);
 
+  const badge = getFileBadgeInfo(entry.ext, entry.type);
+
   return (
     <div className="preview-overlay" onClick={onClose}>
       <div className="preview-container" onClick={(e) => e.stopPropagation()}>
@@ -51,6 +164,15 @@ export default function Preview({
           <span className="preview-counter">
             {current} / {total}
           </span>
+          {onOpenExternal && entry.path && (
+            <button
+              className="btn btn-primary btn-sm"
+              onClick={onOpenExternal}
+              title="Open in default Windows program"
+            >
+              ↗ Open
+            </button>
+          )}
           {onCopy && (
             <button
               className="btn btn-secondary btn-sm"
@@ -91,8 +213,31 @@ export default function Preview({
 
           {entry.type === FILE_TYPE.VIDEO ? (
             <video src={url} controls autoPlay className="preview-content" />
-          ) : (
+          ) : entry.type === FILE_TYPE.IMAGE ? (
             <img src={url} alt={entry.name} className="preview-content" />
+          ) : entry.type === FILE_TYPE.PDF ? (
+            <PdfViewer source={entry.mediaUrl || entry.file} />
+          ) : entry.type === FILE_TYPE.AUDIO ? (
+            <div className="doc-preview-card">
+              <span className="doc-preview-icon">{badge.icon}</span>
+              <h3>{entry.name}</h3>
+              <audio src={url} controls autoPlay style={{ width: '360px', maxWidth: '80vw' }} />
+            </div>
+          ) : entry.ext === '.txt' && textContent !== null ? (
+            <pre className="txt-preview">{textContent}</pre>
+          ) : (
+            <div className="doc-preview-card">
+              <span className="doc-preview-icon">{badge.icon}</span>
+              <h3>{entry.name}</h3>
+              <p className="thumbnail-meta">
+                {badge.label} · {formatFileSize(entry.size)}
+              </p>
+              {onOpenExternal && entry.path && (
+                <button className="btn btn-primary" onClick={onOpenExternal}>
+                  ↗ Open in Default Program
+                </button>
+              )}
+            </div>
           )}
 
           <button className="nav-btn nav-next" onClick={onNext} title="Next (→)">

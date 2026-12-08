@@ -22,7 +22,7 @@ import {
   deleteAlbumRecord,
   getAllMetadata,
 } from './db.js';
-import { generateThumbnail } from './thumbnailService.js';
+import { generateThumbnail, initThumbnailCache } from './thumbnailService.js';
 import { findDuplicateGroups } from './duplicateService.js';
 import pathValidator from '../shared/pathValidator.cjs';
 
@@ -134,17 +134,44 @@ export function createApp() {
 
   app.get('/api/files', async (req, res) => {
     try {
-      const { search = '', type = 'all', sort = 'name-asc' } = req.query;
-      const cacheKey = `search:${search}:${type}:${sort}`;
+      const {
+        search = '',
+        type = 'all',
+        folder = 'all',
+        favoritesOnly = 'false',
+        sort = 'name-asc',
+        page = '1',
+        limit = '200',
+      } = req.query;
+
+      const safeLimit = Math.min(Math.max(1, Number(limit) || 200), 1000);
+      const safePage = Math.max(1, Number(page) || 1);
+      const offset = (safePage - 1) * safeLimit;
+      const favFlag = favoritesOnly === 'true' || favoritesOnly === '1';
+
+      const cacheKey = `search:${search}:${type}:${folder}:${favFlag}:${sort}:${safePage}:${safeLimit}`;
 
       const cached = await getCache(cacheKey);
       if (cached) {
-        return res.json({ cached: true, files: JSON.parse(cached) });
+        return res.json({ cached: true, ...JSON.parse(cached) });
       }
 
-      const files = queryFiles({ search, type, sort });
-      await setCache(cacheKey, JSON.stringify(files), 120);
-      res.json({ cached: false, files });
+      const result = queryFiles({
+        search,
+        type,
+        folder,
+        favoritesOnly: favFlag,
+        sort,
+        limit: safeLimit,
+        offset,
+      });
+      const payload = {
+        ...result,
+        page: safePage,
+        totalPages: Math.max(1, Math.ceil(result.total / safeLimit)),
+      };
+      await setCache(cacheKey, JSON.stringify(payload), 120);
+      res.json({ cached: false, ...payload });
     } catch (err) {
       res.status(500).json({ error: err.message });
     }
@@ -298,6 +325,7 @@ export async function startServer({
     runtimeAuthToken = authToken;
   }
   initDatabase(dataDir);
+  initThumbnailCache(dataDir);
   await initCache();
 
   const app = createApp();

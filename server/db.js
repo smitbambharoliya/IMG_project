@@ -65,7 +65,13 @@ export function initDatabase(customDataDir) {
       FOREIGN KEY (file_id) REFERENCES files(id) ON DELETE CASCADE
     );
 
-    CREATE INDEX IF NOT EXISTS idx_files_name ON files(name);
+    CREATE INDEX IF NOT EXISTS idx_files_name ON files(name COLLATE NOCASE);
+    CREATE INDEX IF NOT EXISTS idx_files_type ON files(type);
+    CREATE INDEX IF NOT EXISTS idx_files_ext ON files(ext);
+    CREATE INDEX IF NOT EXISTS idx_files_size ON files(size);
+    CREATE INDEX IF NOT EXISTS idx_files_last_modified ON files(last_modified);
+    CREATE INDEX IF NOT EXISTS idx_files_folder ON files(folder);
+    CREATE INDEX IF NOT EXISTS idx_files_favorite ON files(is_favorite);
     CREATE INDEX IF NOT EXISTS idx_files_hash ON files(hash);
   `);
 
@@ -126,7 +132,15 @@ export function deleteFileByPath(filePath) {
   return stmt.run(filePath);
 }
 
-export function queryFiles({ search = '', type = 'all', sort = 'name-asc' } = {}) {
+export function queryFiles({
+  search = '',
+  type = 'all',
+  folder = 'all',
+  favoritesOnly = false,
+  sort = 'name-asc',
+  limit = 200,
+  offset = 0,
+} = {}) {
   const conn = getDb();
   const conditions = [];
   const params = [];
@@ -137,13 +151,22 @@ export function queryFiles({ search = '', type = 'all', sort = 'name-asc' } = {}
   }
 
   if (type !== 'all') {
-    if (type === 'image' || type === 'video') {
+    if (['image', 'video', 'pdf', 'document', 'audio', 'other'].includes(type)) {
       conditions.push('type = ?');
       params.push(type);
     } else {
       conditions.push('ext = ?');
       params.push(type);
     }
+  }
+
+  if (folder !== 'all') {
+    conditions.push('folder = ?');
+    params.push(folder);
+  }
+
+  if (favoritesOnly) {
+    conditions.push('is_favorite = 1');
   }
 
   const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -158,8 +181,22 @@ export function queryFiles({ search = '', type = 'all', sort = 'name-asc' } = {}
   };
   const orderBy = orderMap[sort] || orderMap['name-asc'];
 
-  const stmt = conn.prepare(`SELECT * FROM files ${where} ORDER BY ${orderBy}`);
-  return stmt.all(...params);
+  const safeLimit = Math.min(Math.max(1, Number(limit) || 200), 1000);
+  const safeOffset = Math.max(0, Number(offset) || 0);
+
+  const countRow = conn
+    .prepare(`SELECT COUNT(*) as total FROM files ${where}`)
+    .get(...params);
+  const rows = conn
+    .prepare(`SELECT * FROM files ${where} ORDER BY ${orderBy} LIMIT ? OFFSET ?`)
+    .all(...params, safeLimit, safeOffset);
+
+  return {
+    files: rows,
+    total: countRow?.total ?? 0,
+    limit: safeLimit,
+    offset: safeOffset,
+  };
 }
 
 export function getDbStats() {

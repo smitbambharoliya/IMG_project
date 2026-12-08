@@ -3,15 +3,12 @@ const path = require('path');
 const fsSync = require('fs');
 const fs = require('fs/promises');
 const crypto = require('crypto');
+const { Worker } = require('worker_threads');
+const chokidar = require('chokidar');
 const { pathToFileURL } = require('url');
 const { validateReadPath, validateWritePath } = require('../shared/pathValidator.cjs');
-
-const IMAGE_EXTENSIONS = new Set([
-  '.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp', '.svg', '.ico', '.tiff', '.tif',
-]);
-const VIDEO_EXTENSIONS = new Set([
-  '.mp4', '.webm', '.ogg', '.mov', '.avi', '.mkv', '.wmv', '.flv',
-]);
+const { getFileCategory } = require('../shared/fileTypes.cjs');
+const { MIN_IMAGE_BYTES, scanSingleRoot, shouldSkipDirectory } = require('../shared/scanner.cjs');
 
 const SKIP_DIRS = new Set([
   '$recycle.bin',
@@ -29,6 +26,8 @@ const SKIP_DIRS = new Set([
 // Generate random 256-bit auth token at Electron startup
 const AUTH_TOKEN = crypto.randomBytes(32).toString('hex');
 let backendHandle = null;
+let activeScanWorker = null;
+let activeWatcher = null;
 
 // Must be called before app.whenReady() so <video> streaming & range requests work
 protocol.registerSchemesAsPrivileged([
@@ -55,10 +54,11 @@ function buildContentSecurityPolicy() {
   return [
     "default-src 'self'",
     scriptSrc,
+    "worker-src 'self' blob:",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' media: http://127.0.0.1:4000 blob: data:",
     "media-src 'self' media: blob:",
-    "connect-src 'self' http://127.0.0.1:4000 ws://localhost:3000 http://localhost:3000",
+    "connect-src 'self' media: http://127.0.0.1:4000 ws://localhost:3000 http://localhost:3000",
     "object-src 'none'",
     "base-uri 'self'",
     "frame-ancestors 'none'",
@@ -98,59 +98,67 @@ function createWindow() {
   }
 }
 
-async function scanDirectoryRecursive(rootDir, currentDir, files, folders) {
-  let entries;
-  try {
-    entries = await fs.readdir(currentDir, { withFileTypes: true });
-  } catch {
-    return;
+async function setupFolderWatcher(rootPaths, webContents) {
+  if (activeWatcher) {
+    await activeWatcher.close();
+    activeWatcher = null;
   }
 
-  for (const entry of entries) {
-    const fullPath = path.join(currentDir, entry.name);
+  const validRoots = (rootPaths || []).filter((p) => typeof p === 'string' && fsSync.existsSync(p));
+  if (validRoots.length === 0) return;
 
-    if (entry.isDirectory()) {
-      if (SKIP_DIRS.has(entry.name.toLowerCase()) || entry.name.startsWith('$')) continue;
-      const relFolder = path.relative(rootDir, fullPath);
-      folders.push({
-        name: entry.name,
-        path: fullPath,
-        relativePath: relFolder,
-      });
-      await scanDirectoryRecursive(rootDir, fullPath, files, folders);
-      continue;
-    }
+  const hasDriveRoot = validRoots.some((p) => path.parse(p).root.toLowerCase() === p.toLowerCase());
 
-    if (!entry.isFile()) continue;
+  activeWatcher = chokidar.watch(validRoots, {
+    ignoreInitial: true,
+    ignorePermissionErrors: true,
+    depth: hasDriveRoot ? 3 : 6,
+    awaitWriteFinish: { stabilityThreshold: 350, pollInterval: 100 },
+    ignored: (targetPath) => {
+      const segments = targetPath.split(/[/\\]+/).filter(Boolean);
+      for (let i = 1; i < segments.length; i++) {
+        if (shouldSkipDirectory(segments[i])) return true;
+      }
+      return false;
+    },
+  });
 
-    const ext = path.extname(entry.name).toLowerCase();
-    const isImg = IMAGE_EXTENSIONS.has(ext);
-    const isVid = VIDEO_EXTENSIONS.has(ext);
-    if (!isImg && !isVid) continue;
-
+  activeWatcher.on('add', async (filePath) => {
     try {
-      const stats = await fs.stat(fullPath);
-      const relativePath = path.relative(rootDir, fullPath);
-      const relDir = path.dirname(relativePath);
+      const ext = path.extname(filePath).toLowerCase();
+      const category = getFileCategory(ext);
+      if (!category) return;
+      const stats = await fs.stat(filePath);
+      if (category === 'image' && stats.size < MIN_IMAGE_BYTES) return;
+      if (webContents.isDestroyed()) return;
 
-      files.push({
-        id: `${fullPath}-${stats.mtimeMs}`,
-        file: null,
-        handle: null,
-        name: entry.name,
-        path: fullPath,
-        relativePath,
-        folder: relDir === '.' ? '(root)' : relDir,
-        type: isImg ? 'image' : 'video',
-        ext,
-        size: stats.size,
-        lastModified: stats.mtimeMs,
-        mediaUrl: `media://local/?path=${encodeURIComponent(fullPath)}`,
+      webContents.send('fs:watcherEvent', {
+        event: 'add',
+        file: {
+          id: `${filePath}-${stats.mtimeMs}`,
+          file: null,
+          handle: null,
+          name: path.basename(filePath),
+          path: filePath,
+          relativePath: path.basename(filePath),
+          folder: path.dirname(filePath),
+          type: category,
+          ext,
+          size: stats.size,
+          lastModified: stats.mtimeMs,
+          mediaUrl: `media://local/?path=${encodeURIComponent(filePath)}`,
+        },
       });
     } catch {
-      // Skip files that cannot be stat'd
+      // Ignore transient/unreadable files
     }
-  }
+  });
+
+  activeWatcher.on('unlink', (filePath) => {
+    if (!webContents.isDestroyed()) {
+      webContents.send('fs:watcherEvent', { event: 'unlink', path: filePath });
+    }
+  });
 }
 
 async function copyFilesToDirectory(filePaths, destDir) {
@@ -188,7 +196,7 @@ async function copyFilesToDirectory(filePaths, destDir) {
       path: destPath,
       relativePath: path.basename(destPath),
       folder: path.basename(safeDestDir) || safeDestDir,
-      type: IMAGE_EXTENSIONS.has(lowerExt) ? 'image' : 'video',
+      type: getFileCategory(lowerExt) || 'other',
       ext: lowerExt,
       size: stats.size,
       lastModified: stats.mtimeMs,
@@ -216,7 +224,7 @@ function buildFileEntry(destPath, destDir) {
       path: destPath,
       relativePath: path.basename(destPath),
       folder: path.basename(destDir) || destDir,
-      type: IMAGE_EXTENSIONS.has(lowerExt) ? 'image' : 'video',
+      type: getFileCategory(lowerExt) || 'other',
       ext: lowerExt,
       size: stats.size,
       lastModified: stats.mtimeMs,
@@ -396,12 +404,63 @@ app.whenReady().then(async () => {
     };
   });
 
-  ipcMain.handle('fs:readFiles', async (_event, folderPath) => {
+  ipcMain.handle('fs:readFiles', async (event, payload) => {
+    const folderPath = typeof payload === 'string' ? payload : payload?.folderPath;
+    const existingMap = typeof payload === 'object' ? payload?.existingMap || {} : {};
     const safeFolderPath = validateReadPath(folderPath, { allowDriveRoot: true });
-    const files = [];
-    const folders = [];
-    await scanDirectoryRecursive(safeFolderPath, safeFolderPath, files, folders);
-    return { files, folders, rootPath: safeFolderPath };
+    return scanSingleRoot(safeFolderPath, {
+      existingMap,
+      onProgress: (progress) => event.sender.send('fs:scanProgress', progress),
+    });
+  });
+
+  ipcMain.handle('fs:scanPc', async (event, { existingMap = {} } = {}) => {
+    if (activeScanWorker) {
+      await activeScanWorker.terminate();
+      activeScanWorker = null;
+    }
+
+    return new Promise((resolve, reject) => {
+      const worker = new Worker(path.join(__dirname, 'scanWorker.cjs'), {
+        workerData: { existingMap, minImageBytes: MIN_IMAGE_BYTES },
+      });
+      activeScanWorker = worker;
+
+      worker.on('message', (msg) => {
+        if (msg.type === 'progress') {
+          if (!event.sender.isDestroyed()) {
+            event.sender.send('fs:scanProgress', {
+              filesFound: msg.filesFound,
+              currentFolder: msg.currentFolder,
+            });
+          }
+        } else if (msg.type === 'done' || msg.type === 'cancelled') {
+          activeScanWorker = null;
+          resolve({ cancelled: msg.type === 'cancelled', results: msg.results || [] });
+        } else if (msg.type === 'error') {
+          activeScanWorker = null;
+          reject(new Error(msg.error));
+        }
+      });
+
+      worker.on('error', (err) => {
+        activeScanWorker = null;
+        reject(err);
+      });
+    });
+  });
+
+  ipcMain.handle('fs:cancelScan', async () => {
+    if (activeScanWorker) {
+      activeScanWorker.postMessage({ type: 'cancel' });
+      return true;
+    }
+    return false;
+  });
+
+  ipcMain.handle('fs:watchFolders', async (event, rootPaths) => {
+    await setupFolderWatcher(rootPaths, event.sender);
+    return true;
   });
 
   ipcMain.handle('fs:deleteFile', async (_event, filePath) => {
@@ -449,6 +508,15 @@ app.whenReady().then(async () => {
     };
   });
 
+  ipcMain.handle('shell:openFile', async (_event, filePath) => {
+    const safePath = validateReadPath(filePath, { allowDriveRoot: false });
+    const errMsg = await shell.openPath(safePath);
+    if (errMsg) {
+      throw new Error(errMsg);
+    }
+    return true;
+  });
+
   createWindow();
 
   app.on('activate', () => {
@@ -457,6 +525,12 @@ app.whenReady().then(async () => {
 });
 
 app.on('will-quit', async () => {
+  if (activeScanWorker) {
+    await activeScanWorker.terminate();
+  }
+  if (activeWatcher) {
+    await activeWatcher.close();
+  }
   if (backendHandle?.close) {
     await backendHandle.close();
   }
