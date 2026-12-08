@@ -45,7 +45,9 @@ export default function TagManager({ targetIds, onClose }) {
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h3>🏷 Tags &amp; Albums ({targetIds.length} file{targetIds.length > 1 ? 's' : ''})</h3>
+          <h3>
+            🏷 Tags &amp; Albums ({targetIds.length} file{targetIds.length > 1 ? 's' : ''})
+          </h3>
           <button className="btn-icon" onClick={onClose} title="Close">
             ✕
           </button>

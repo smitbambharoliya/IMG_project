@@ -114,7 +114,10 @@ export default function Preview({
   total,
 }) {
   const [textContent, setTextContent] = useState(null);
-  const url = useMemo(() => createPreviewURL(entry.mediaUrl || entry.file), [entry.mediaUrl, entry.file]);
+  const url = useMemo(
+    () => createPreviewURL(entry.mediaUrl || entry.file),
+    [entry.mediaUrl, entry.file],
+  );
 
   useEffect(() => {
     let active = true;
@@ -177,11 +180,7 @@ export default function Preview({
             </button>
           )}
           {onCopy && (
-            <button
-              className="btn btn-secondary btn-sm"
-              onClick={onCopy}
-              title="Copy file"
-            >
+            <button className="btn btn-secondary btn-sm" onClick={onCopy} title="Copy file">
               📋 Copy
             </button>
           )}
@@ -195,11 +194,7 @@ export default function Preview({
             </button>
           )}
           {onDelete && (
-            <button
-              className="btn btn-danger btn-sm"
-              onClick={onDelete}
-              title="Delete file (Del)"
-            >
+            <button className="btn btn-danger btn-sm" onClick={onDelete} title="Delete file (Del)">
               🗑 Delete
             </button>
           )}

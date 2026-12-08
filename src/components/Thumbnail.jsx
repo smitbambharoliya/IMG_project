@@ -162,9 +162,7 @@ const Thumbnail = memo(function Thumbnail({
           </div>
         )}
 
-        {entry.type === FILE_TYPE.VIDEO && (
-          <span className="badge badge-video">▶ Video</span>
-        )}
+        {entry.type === FILE_TYPE.VIDEO && <span className="badge badge-video">▶ Video</span>}
         {entry.type === FILE_TYPE.PDF && (
           <span className="badge" style={{ background: '#e54545', color: '#fff' }}>
             PDF
@@ -173,7 +171,9 @@ const Thumbnail = memo(function Thumbnail({
       </div>
 
       <div className="thumbnail-info">
-        <p className="thumbnail-name" title={entry.name}>{entry.name}</p>
+        <p className="thumbnail-name" title={entry.name}>
+          {entry.name}
+        </p>
         <p className="thumbnail-meta">{formatFileSize(entry.size)}</p>
         <p className="thumbnail-folder" title={entry.path}>
           📂 {entry.folder}
@@ -181,7 +181,9 @@ const Thumbnail = memo(function Thumbnail({
         {tags.length > 0 && (
           <div className="thumb-tags">
             {tags.slice(0, 2).map((t) => (
-              <span key={t} className="thumb-tag">#{t}</span>
+              <span key={t} className="thumb-tag">
+                #{t}
+              </span>
             ))}
             {tags.length > 2 && <span className="thumb-tag">+{tags.length - 2}</span>}
           </div>

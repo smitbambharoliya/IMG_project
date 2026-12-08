@@ -79,10 +79,7 @@ export default function MoveConfirmModal() {
           <button className="btn btn-secondary btn-sm" onClick={cancelPendingMove}>
             Cancel
           </button>
-          <button
-            className="btn btn-primary btn-sm"
-            onClick={() => confirmMoveFiles(conflictMode)}
-          >
+          <button className="btn btn-primary btn-sm" onClick={() => confirmMoveFiles(conflictMode)}>
             Confirm Move
           </button>
         </div>

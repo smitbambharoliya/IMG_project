@@ -31,9 +31,7 @@ export default function DuplicateFinder({ onClose }) {
     setGroups((prev) =>
       prev
         .map((g) =>
-          g.hash === groupHash
-            ? { ...g, files: g.files.filter((f) => f.id !== entry.id) }
-            : g,
+          g.hash === groupHash ? { ...g, files: g.files.filter((f) => f.id !== entry.id) } : g,
         )
         .filter((g) => g.files.length > 1),
     );

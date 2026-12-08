@@ -41,8 +41,7 @@ function readFallbackToken() {
   if (process.env.API_AUTH_TOKEN) {
     return process.env.API_AUTH_TOKEN;
   }
-  const appDataDir =
-    process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
+  const appDataDir = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
   const candidatePaths = [
     path.join(appDataDir, 'img-gallery', '.api-token'),
     path.join(appDataDir, 'IMG Gallery', '.api-token'),
@@ -72,9 +71,7 @@ function requireAuth(req, res, next) {
   if (!expected) {
     return res.status(503).json({ error: 'Auth token not initialized yet.' });
   }
-  const provided =
-    req.get('x-auth-token') ||
-    (req.path === '/thumbnail' ? req.query.token : null);
+  const provided = req.get('x-auth-token') || (req.path === '/thumbnail' ? req.query.token : null);
 
   if (!safeTokenEqual(provided, expected)) {
     return res.status(401).json({ error: 'Unauthorized: invalid or missing auth token.' });

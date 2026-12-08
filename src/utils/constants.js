@@ -1,4 +1,15 @@
-export const IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp', '.svg', '.ico', '.tiff', '.tif'];
+export const IMAGE_EXTENSIONS = [
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.gif',
+  '.bmp',
+  '.webp',
+  '.svg',
+  '.ico',
+  '.tiff',
+  '.tif',
+];
 export const VIDEO_EXTENSIONS = ['.mp4', '.webm', '.ogg', '.mov', '.avi', '.mkv', '.wmv', '.flv'];
 export const PDF_EXTENSIONS = ['.pdf'];
 export const DOCUMENT_EXTENSIONS = ['.pptx', '.ppt', '.docx', '.doc', '.xlsx', '.xls', '.txt'];
@@ -58,13 +69,16 @@ export const isVideo = (name) => getFileType(name) === FILE_TYPE.VIDEO;
 
 export const getFileBadgeInfo = (ext, type) => {
   const lower = (ext || '').toLowerCase();
-  if (lower === '.pdf' || type === FILE_TYPE.PDF) return { icon: '📕', label: 'PDF', color: '#e54545' };
+  if (lower === '.pdf' || type === FILE_TYPE.PDF)
+    return { icon: '📕', label: 'PDF', color: '#e54545' };
   if (lower === '.pptx' || lower === '.ppt') return { icon: '📊', label: 'PPTX', color: '#d24726' };
   if (lower === '.docx' || lower === '.doc') return { icon: '📘', label: 'DOCX', color: '#2b579a' };
   if (lower === '.xlsx' || lower === '.xls') return { icon: '📗', label: 'XLSX', color: '#217346' };
   if (lower === '.txt') return { icon: '📃', label: 'TXT', color: '#8a8f98' };
-  if (type === FILE_TYPE.AUDIO || lower === '.mp3') return { icon: '🎵', label: lower.replace('.', '').toUpperCase() || 'MP3', color: '#9b59b6' };
-  if (lower === '.zip' || lower === '.rar' || lower === '.7z') return { icon: '🗜', label: lower.replace('.', '').toUpperCase(), color: '#e67e22' };
+  if (type === FILE_TYPE.AUDIO || lower === '.mp3')
+    return { icon: '🎵', label: lower.replace('.', '').toUpperCase() || 'MP3', color: '#9b59b6' };
+  if (lower === '.zip' || lower === '.rar' || lower === '.7z')
+    return { icon: '🗜', label: lower.replace('.', '').toUpperCase(), color: '#e67e22' };
   return { icon: '📄', label: lower.replace('.', '').toUpperCase() || 'FILE', color: '#6c63ff' };
 };
 

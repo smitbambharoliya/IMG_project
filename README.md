@@ -30,7 +30,7 @@ A fast, secure desktop **Image, Video & Document Gallery** for Windows built wit
 ## 📋 Prerequisites
 
 1. **Node.js (v22+ or v24+ recommended)** — [Download Node.js](https://nodejs.org/)
-   *(Node 24+ includes built-in `node:sqlite`, so no C++ build tools are needed.)*
+   _(Node 24+ includes built-in `node:sqlite`, so no C++ build tools are needed.)_
 2. **Git** — [Download Git](https://git-scm.com/)
 3. **Redis** (optional) — Automatically uses Redis on `127.0.0.1:6379` if running, otherwise falls back to in-memory + disk caching.
 
@@ -52,6 +52,7 @@ npm install
 ```
 
 > **Windows Note (npm 11+):** If npm warns about install scripts for `esbuild` or `electron`, approve them:
+>
 > ```bash
 > npm install-scripts approve esbuild electron
 > node node_modules/electron/install.js
@@ -107,13 +108,13 @@ IMG_project/
 
 ## 🛠 Available Scripts
 
-| Command | Description |
-|---|---|
-| `npm run electron:dev` | Runs Vite + Electron desktop app (with embedded Express server) |
-| `npm run electron:start` | Builds production React bundle and launches Electron |
-| `npm run dist` | Builds Windows `.exe` installer into `release/` |
-| `npm test` | Runs Vitest unit tests |
-| `npm run lint` | Runs ESLint code quality checks |
-| `npm run format` | Formats all files with Prettier |
-| `npm run dev` | Runs Vite web dev server only (`http://localhost:3000`) |
-| `npm run build` | Builds React bundle into `dist/` |
+| Command                  | Description                                                     |
+| ------------------------ | --------------------------------------------------------------- |
+| `npm run electron:dev`   | Runs Vite + Electron desktop app (with embedded Express server) |
+| `npm run electron:start` | Builds production React bundle and launches Electron            |
+| `npm run dist`           | Builds Windows `.exe` installer into `release/`                 |
+| `npm test`               | Runs Vitest unit tests                                          |
+| `npm run lint`           | Runs ESLint code quality checks                                 |
+| `npm run format`         | Formats all files with Prettier                                 |
+| `npm run dev`            | Runs Vite web dev server only (`http://localhost:3000`)         |
+| `npm run build`          | Builds React bundle into `dist/`                                |

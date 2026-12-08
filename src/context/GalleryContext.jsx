@@ -375,65 +375,68 @@ export function GalleryProvider({ children }) {
     return map;
   }, [state.files]);
 
-  const handleOpenFolder = useCallback(async (append = false) => {
-    try {
-      const source = await openFolder();
-      if (!source) return;
+  const handleOpenFolder = useCallback(
+    async (append = false) => {
+      try {
+        const source = await openFolder();
+        if (!source) return;
 
-      dispatch({ type: 'SCAN_START', append });
+        dispatch({ type: 'SCAN_START', append });
 
-      const data = await readFiles(
-        source,
-        (count) => {
-          dispatch({ type: 'SCAN_PROGRESS', count });
-        },
-        buildExistingMap(),
-      );
+        const data = await readFiles(
+          source,
+          (count) => {
+            dispatch({ type: 'SCAN_PROGRESS', count });
+          },
+          buildExistingMap(),
+        );
 
-      const rawFiles = Array.isArray(data) ? data : data.files;
-      const rawFolders = Array.isArray(data) ? [] : data.folders;
-      const rootPath = Array.isArray(data) ? null : data.rootPath;
-      const rootId = rootPath || source.folderName;
+        const rawFiles = Array.isArray(data) ? data : data.files;
+        const rawFolders = Array.isArray(data) ? [] : data.folders;
+        const rootPath = Array.isArray(data) ? null : data.rootPath;
+        const rootId = rootPath || source.folderName;
 
-      const files = rawFiles.map((f) => ({
-        ...f,
-        rootId,
-        rootName: source.folderName,
-        folderKey: `${rootId}::${f.folder || '(root)'}`,
-      }));
+        const files = rawFiles.map((f) => ({
+          ...f,
+          rootId,
+          rootName: source.folderName,
+          folderKey: `${rootId}::${f.folder || '(root)'}`,
+        }));
 
-      const folders = rawFolders.map((fl) => ({
-        ...fl,
-        rootId,
-        folderKey: `${rootId}::${fl.relativePath}`,
-      }));
+        const folders = rawFolders.map((fl) => ({
+          ...fl,
+          rootId,
+          folderKey: `${rootId}::${fl.relativePath}`,
+        }));
 
-      dispatch({
-        type: 'SCAN_COMPLETE',
-        append,
-        rootId,
-        files,
-        folders,
-        rootPath,
-        folderName: source.folderName,
-      });
+        dispatch({
+          type: 'SCAN_COMPLETE',
+          append,
+          rootId,
+          files,
+          folders,
+          rootPath,
+          folderName: source.folderName,
+        });
 
-      const changedFiles = files.filter((f) => f.isChanged !== false);
-      syncFilesToBackend(changedFiles.length > 0 ? changedFiles : files).then((res) => {
-        if (res?.ok) {
-          checkBackendHealth().then((status) => {
-            dispatch({ type: 'SET_BACKEND_STATUS', status });
-          });
-          fetchMetadata().then((meta) => {
-            if (meta) dispatch({ type: 'HYDRATE_METADATA', ...meta });
-          });
-        }
-      });
-    } catch (err) {
-      console.error('Open folder error:', err);
-      dispatch({ type: 'SCAN_ERROR', error: err.message });
-    }
-  }, [buildExistingMap]);
+        const changedFiles = files.filter((f) => f.isChanged !== false);
+        syncFilesToBackend(changedFiles.length > 0 ? changedFiles : files).then((res) => {
+          if (res?.ok) {
+            checkBackendHealth().then((status) => {
+              dispatch({ type: 'SET_BACKEND_STATUS', status });
+            });
+            fetchMetadata().then((meta) => {
+              if (meta) dispatch({ type: 'HYDRATE_METADATA', ...meta });
+            });
+          }
+        });
+      } catch (err) {
+        console.error('Open folder error:', err);
+        dispatch({ type: 'SCAN_ERROR', error: err.message });
+      }
+    },
+    [buildExistingMap],
+  );
 
   const handleScanMyPc = useCallback(async () => {
     try {
@@ -469,7 +472,10 @@ export function GalleryProvider({ children }) {
       }
 
       if (results.length === 0) {
-        dispatch({ type: 'SCAN_ERROR', error: cancelled ? 'Scan cancelled.' : 'No media files found on PC.' });
+        dispatch({
+          type: 'SCAN_ERROR',
+          error: cancelled ? 'Scan cancelled.' : 'No media files found on PC.',
+        });
       } else {
         dispatch({
           type: 'SET_STATUS',
@@ -651,66 +657,70 @@ export function GalleryProvider({ children }) {
     [state.pendingMove, state.clipboardMode, mapFilesToLoadedRoots],
   );
 
-  const handlePasteFiles = useCallback(async (explicitDestDir = null, useDialog = false) => {
-    if (state.clipboardFiles.length === 0) return false;
+  const handlePasteFiles = useCallback(
+    async (explicitDestDir = null, useDialog = false) => {
+      if (state.clipboardFiles.length === 0) return false;
 
-    let destDir = explicitDestDir;
-    if (!useDialog && !destDir) {
-      if (state.folderFilter && state.folderFilter !== 'all') {
-        const sepIdx = state.folderFilter.indexOf('::');
-        const targetRootId = sepIdx !== -1 ? state.folderFilter.slice(0, sepIdx) : null;
-        const relFolder = sepIdx !== -1 ? state.folderFilter.slice(sepIdx + 2) : state.folderFilter;
-        if (relFolder === '(root)') {
-          destDir = state.roots.find((r) => r.id === targetRootId)?.rootPath || state.rootPath;
-        } else {
-          const match = state.folders.find((f) => f.folderKey === state.folderFilter);
-          destDir = match ? match.path : null;
+      let destDir = explicitDestDir;
+      if (!useDialog && !destDir) {
+        if (state.folderFilter && state.folderFilter !== 'all') {
+          const sepIdx = state.folderFilter.indexOf('::');
+          const targetRootId = sepIdx !== -1 ? state.folderFilter.slice(0, sepIdx) : null;
+          const relFolder =
+            sepIdx !== -1 ? state.folderFilter.slice(sepIdx + 2) : state.folderFilter;
+          if (relFolder === '(root)') {
+            destDir = state.roots.find((r) => r.id === targetRootId)?.rootPath || state.rootPath;
+          } else {
+            const match = state.folders.find((f) => f.folderKey === state.folderFilter);
+            destDir = match ? match.path : null;
+          }
+        }
+        if (!destDir) {
+          destDir =
+            state.rootPath ||
+            (state.clipboardFiles[0]?.path
+              ? state.clipboardFiles[0].path.replace(/[/\\][^/\\]+$/, '')
+              : null);
         }
       }
-      if (!destDir) {
-        destDir =
-          state.rootPath ||
-          (state.clipboardFiles[0]?.path
-            ? state.clipboardFiles[0].path.replace(/[/\\][^/\\]+$/, '')
-            : null);
-      }
-    }
 
-    if (state.clipboardMode === 'move' && destDir) {
-      await requestMoveFiles(state.clipboardFiles, destDir);
-      return true;
-    }
-
-    try {
-      dispatch({ type: 'SET_ERROR', error: null });
-      const result = await copyFile(state.clipboardFiles, useDialog ? null : destDir);
-      if (!result) return false;
-
-      if (result.newFiles?.length > 0) {
-        const adjustedFiles = mapFilesToLoadedRoots(result.newFiles);
-        dispatch({ type: 'ADD_FILES', files: adjustedFiles });
-        syncFilesToBackend(adjustedFiles);
+      if (state.clipboardMode === 'move' && destDir) {
+        await requestMoveFiles(state.clipboardFiles, destDir);
+        return true;
       }
 
-      dispatch({
-        type: 'SET_STATUS',
-        message: `✅ Pasted ${result.count} file${result.count > 1 ? 's' : ''} directly into "${result.destFolder}".`,
-      });
-      return true;
-    } catch (err) {
-      dispatch({ type: 'SET_ERROR', error: err.message });
-      return false;
-    }
-  }, [
-    state.clipboardFiles,
-    state.clipboardMode,
-    state.folderFilter,
-    state.folders,
-    state.rootPath,
-    state.roots,
-    mapFilesToLoadedRoots,
-    requestMoveFiles,
-  ]);
+      try {
+        dispatch({ type: 'SET_ERROR', error: null });
+        const result = await copyFile(state.clipboardFiles, useDialog ? null : destDir);
+        if (!result) return false;
+
+        if (result.newFiles?.length > 0) {
+          const adjustedFiles = mapFilesToLoadedRoots(result.newFiles);
+          dispatch({ type: 'ADD_FILES', files: adjustedFiles });
+          syncFilesToBackend(adjustedFiles);
+        }
+
+        dispatch({
+          type: 'SET_STATUS',
+          message: `✅ Pasted ${result.count} file${result.count > 1 ? 's' : ''} directly into "${result.destFolder}".`,
+        });
+        return true;
+      } catch (err) {
+        dispatch({ type: 'SET_ERROR', error: err.message });
+        return false;
+      }
+    },
+    [
+      state.clipboardFiles,
+      state.clipboardMode,
+      state.folderFilter,
+      state.folders,
+      state.rootPath,
+      state.roots,
+      mapFilesToLoadedRoots,
+      requestMoveFiles,
+    ],
+  );
 
   const handleShowInFolder = useCallback(async (entry) => {
     const result = await showInFolder(entry);
@@ -809,7 +819,8 @@ export function GalleryProvider({ children }) {
     for (const f of state.files) {
       const key = f.folderKey || f.folder;
       if (!map.has(key)) {
-        const label = state.roots.length > 1 && f.rootName ? `${f.rootName} / ${f.folder}` : f.folder;
+        const label =
+          state.roots.length > 1 && f.rootName ? `${f.rootName} / ${f.folder}` : f.folder;
         map.set(key, { key, label });
       }
     }
@@ -948,11 +959,7 @@ export function GalleryProvider({ children }) {
     dispatch,
   };
 
-  return (
-    <GalleryContext.Provider value={value}>
-      {children}
-    </GalleryContext.Provider>
-  );
+  return <GalleryContext.Provider value={value}>{children}</GalleryContext.Provider>;
 }
 
 export function useGallery() {

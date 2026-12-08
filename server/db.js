@@ -13,9 +13,7 @@ export function initDatabase(customDataDir) {
   if (db) return db;
 
   const dataDir =
-    customDataDir ||
-    process.env.GALLERY_DATA_DIR ||
-    path.resolve(__dirname, '..', 'data');
+    customDataDir || process.env.GALLERY_DATA_DIR || path.resolve(__dirname, '..', 'data');
   fs.mkdirSync(dataDir, { recursive: true });
 
   dbPath = path.join(dataDir, 'gallery.db');
@@ -184,9 +182,7 @@ export function queryFiles({
   const safeLimit = Math.min(Math.max(1, Number(limit) || 200), 1000);
   const safeOffset = Math.max(0, Number(offset) || 0);
 
-  const countRow = conn
-    .prepare(`SELECT COUNT(*) as total FROM files ${where}`)
-    .get(...params);
+  const countRow = conn.prepare(`SELECT COUNT(*) as total FROM files ${where}`).get(...params);
   const rows = conn
     .prepare(`SELECT * FROM files ${where} ORDER BY ${orderBy} LIMIT ? OFFSET ?`)
     .all(...params, safeLimit, safeOffset);
@@ -219,7 +215,9 @@ export function addTagToFilesRecord(fileIds, tagName) {
   const tag = conn.prepare('SELECT id FROM tags WHERE name = ?').get(clean);
   if (!tag) return;
 
-  const insertFileTag = conn.prepare('INSERT OR IGNORE INTO file_tags (file_id, tag_id) VALUES (?, ?)');
+  const insertFileTag = conn.prepare(
+    'INSERT OR IGNORE INTO file_tags (file_id, tag_id) VALUES (?, ?)',
+  );
   conn.exec('BEGIN');
   try {
     for (const fileId of fileIds) {
@@ -280,13 +278,20 @@ export function updateFileHashRecord(fileId, hash) {
 export function getAllMetadata() {
   const conn = getDb();
   const favRows = conn.prepare('SELECT id FROM files WHERE is_favorite = 1').all();
-  const tagRows = conn.prepare(`
+  const tagRows = conn
+    .prepare(
+      `
     SELECT ft.file_id, t.name
     FROM file_tags ft
     JOIN tags t ON t.id = ft.tag_id
     ORDER BY t.name ASC
-  `).all();
-  const allTags = conn.prepare('SELECT name FROM tags ORDER BY name ASC').all().map((r) => r.name);
+  `,
+    )
+    .all();
+  const allTags = conn
+    .prepare('SELECT name FROM tags ORDER BY name ASC')
+    .all()
+    .map((r) => r.name);
   const albumRows = conn.prepare('SELECT id, name FROM albums ORDER BY name ASC').all();
   const albumFileRows = conn.prepare('SELECT album_id, file_id FROM album_files').all();
 

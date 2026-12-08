@@ -42,12 +42,7 @@ function getAvailableWindowsDrives() {
 
 async function scanSingleRoot(
   rootDir,
-  {
-    minImageBytes = MIN_IMAGE_BYTES,
-    existingMap = {},
-    onProgress,
-    shouldCancel,
-  } = {},
+  { minImageBytes = MIN_IMAGE_BYTES, existingMap = {}, onProgress, shouldCancel } = {},
 ) {
   const files = [];
   const folders = [];
@@ -101,7 +96,8 @@ async function scanSingleRoot(
         }
 
         const prevMtime = existingMap[fullPath];
-        const isChanged = prevMtime === undefined || Math.floor(prevMtime) !== Math.floor(stats.mtimeMs);
+        const isChanged =
+          prevMtime === undefined || Math.floor(prevMtime) !== Math.floor(stats.mtimeMs);
         if (isChanged) changedCount++;
 
         const relativePath = path.relative(rootDir, fullPath);

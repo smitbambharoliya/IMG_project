@@ -171,9 +171,7 @@ export async function readFiles(source, onProgress, existingMap = {}) {
 
       const type = getFileType(name);
       const pathParts = relativePath.split('/');
-      const folder = pathParts.length > 1
-        ? pathParts.slice(0, -1).join('/')
-        : '(root)';
+      const folder = pathParts.length > 1 ? pathParts.slice(0, -1).join('/') : '(root)';
 
       if (folder !== '(root)') {
         folderSet.add(folder);
@@ -281,7 +279,7 @@ export async function copyFile(entries, destDir = null) {
 
   if (!isNativePickerSupported()) {
     throw new Error(
-      'Copy/Paste to another folder requires Google Chrome, Microsoft Edge, or Electron (Phase 4).'
+      'Copy/Paste to another folder requires Google Chrome, Microsoft Edge, or Electron (Phase 4).',
     );
   }
 

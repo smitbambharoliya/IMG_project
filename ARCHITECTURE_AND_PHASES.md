@@ -33,6 +33,7 @@ This document explains **every phase** of the IMG Gallery project, **what each f
 ```
 
 ### Core Design Rule: Swappable `fileService.js`
+
 All file-system operations (`openFolder`, `readFiles`, `deleteFile`, `copyFile`, `showInFolder`) live inside [`src/services/fileService.js`](src/services/fileService.js). React components never call browser APIs or Node.js `fs` directly, which allowed the exact same React UI to move from browser to Electron Desktop in Phase 4.
 
 ---
@@ -40,6 +41,7 @@ All file-system operations (`openFolder`, `readFiles`, `deleteFile`, `copyFile`,
 ## Phase-by-Phase Breakdown
 
 ### Phase 1 — Folder Picker & Media Grid
+
 - **What we built:**
   - `FolderPicker.jsx` triggers `openFolder()` and scans the selected folder and all subfolders recursively.
   - `GalleryGrid.jsx` and `Thumbnail.jsx` render images and videos in a responsive CSS grid.
@@ -50,6 +52,7 @@ All file-system operations (`openFolder`, `readFiles`, `deleteFile`, `copyFile`,
   - `Thumbnail.jsx` creates lazy Object URLs (`URL.createObjectURL`) and revokes them on unmount to prevent memory leaks.
 
 ### Phase 2 — Search, Filter, Sort & Delete
+
 - **What we built:**
   - `Toolbar.jsx` adds live search by file name, filters (Type/Extension, Date, Size, Folder), sorting (Name, Date, Size), and multi-select checkboxes.
   - Single or bulk delete from the toolbar or inside `Preview.jsx` (`Delete` key).
@@ -58,6 +61,7 @@ All file-system operations (`openFolder`, `readFiles`, `deleteFile`, `copyFile`,
   - In browser native mode, `deleteFile()` calls `parentHandle.removeEntry()`.
 
 ### Phase 3 — Folder Path Display & Copy/Paste
+
 - **What we built:**
   - Each `Thumbnail.jsx` card displays its stored folder (`📂 ...`) and an **ℹ** button that opens `FileInfo.jsx`.
   - `Toolbar.jsx` and `Preview.jsx` support **Copy** (stores selected files in clipboard state) and **Paste into Folder…**.
@@ -66,6 +70,7 @@ All file-system operations (`openFolder`, `readFiles`, `deleteFile`, `copyFile`,
   - `copyFile(entries)` writes file buffers into the chosen destination folder handle (browser) or copies directly on disk (Electron).
 
 ### Phase 4 — Electron Desktop Wrapper (Full PC Access & Recycle Bin)
+
 - **What we built:**
   - `electron/main.cjs` and `electron/preload.cjs` wrap the React app into a native Windows desktop application.
 - **How it works:**
@@ -75,6 +80,7 @@ All file-system operations (`openFolder`, `readFiles`, `deleteFile`, `copyFile`,
   - **Full Disk Copy:** `fs.copyFile` copies files directly between any folders on the PC.
 
 ### Phase 5 — Express Backend, SQLite Database, Redis Cache & `sharp` Thumbnails
+
 - **What we built:**
   - `server/db.js`: SQLite database (`data/gallery.db`) using Node 24's built-in `node:sqlite` (`files`, `tags`, `file_tags`, `albums`, `album_files`).
   - `server/cache.js`: Connects to Redis (`127.0.0.1:6379`) via `ioredis` and automatically falls back to an in-memory `Map` cache if Redis is not running.
@@ -85,6 +91,7 @@ All file-system operations (`openFolder`, `readFiles`, `deleteFile`, `copyFile`,
   - In Electron mode, `Thumbnail.jsx` requests `/api/thumbnail?path=...` so large photos load as tiny, fast WebP thumbnails (with automatic fallback to `media://` if the backend is offline).
 
 ### Phase 6 — Tags, Favorites, Albums & SHA-256 Duplicate Finder
+
 - **What we built:**
   - **Favorites:** Click `☆`/`★` on any thumbnail to favorite it, and use the **☆ Favorites** toggle in the toolbar to filter favorites.
   - **Tags & Albums (`TagManager.jsx`):** Select one or more files → click **🏷 Tag / Album** to add/remove `#tags`, create albums, or add files to existing albums. Filter by any tag or album from the toolbar.

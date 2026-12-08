@@ -340,9 +340,7 @@ app.whenReady().then(async () => {
 
   // Start embedded Express API server inside Electron (no system Node required)
   try {
-    const serverModuleUrl = pathToFileURL(
-      path.join(__dirname, '..', 'server', 'index.js'),
-    ).href;
+    const serverModuleUrl = pathToFileURL(path.join(__dirname, '..', 'server', 'index.js')).href;
     const { startServer } = await import(serverModuleUrl);
     backendHandle = await startServer({
       port: 4000,

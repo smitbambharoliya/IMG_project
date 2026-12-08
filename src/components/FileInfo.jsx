@@ -34,7 +34,9 @@ export default function FileInfo({ entry, onClose }) {
           </div>
           <div className="info-row">
             <span className="info-label">Type</span>
-            <span className="info-value">{entry.type.toUpperCase()} ({entry.ext})</span>
+            <span className="info-value">
+              {entry.type.toUpperCase()} ({entry.ext})
+            </span>
           </div>
           <div className="info-row">
             <span className="info-label">Size</span>
@@ -55,10 +57,7 @@ export default function FileInfo({ entry, onClose }) {
         </div>
 
         <div className="modal-footer">
-          <button
-            className="btn btn-secondary btn-sm"
-            onClick={() => handleShowInFolder(entry)}
-          >
+          <button className="btn btn-secondary btn-sm" onClick={() => handleShowInFolder(entry)}>
             📂 Show in Folder
           </button>
           <button

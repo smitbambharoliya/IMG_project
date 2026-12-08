@@ -1,9 +1,16 @@
 const IMAGE_EXTENSIONS = new Set([
-  '.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp', '.svg', '.ico', '.tiff', '.tif',
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.gif',
+  '.bmp',
+  '.webp',
+  '.svg',
+  '.ico',
+  '.tiff',
+  '.tif',
 ]);
-const VIDEO_EXTENSIONS = new Set([
-  '.mp4', '.webm', '.ogg', '.mov', '.avi', '.mkv', '.wmv', '.flv',
-]);
+const VIDEO_EXTENSIONS = new Set(['.mp4', '.webm', '.ogg', '.mov', '.avi', '.mkv', '.wmv', '.flv']);
 const PDF_EXTENSIONS = new Set(['.pdf']);
 const DOCUMENT_EXTENSIONS = new Set(['.pptx', '.ppt', '.docx', '.doc', '.xlsx', '.xls', '.txt']);
 const AUDIO_EXTENSIONS = new Set(['.mp3', '.wav', '.m4a', '.flac']);

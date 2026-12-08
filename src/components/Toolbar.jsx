@@ -257,10 +257,7 @@ export default function Toolbar() {
             Select All ({filteredFiles.length})
           </button>
 
-          <button
-            className="btn btn-secondary btn-sm"
-            onClick={() => setShowDuplicatesModal(true)}
-          >
+          <button className="btn btn-secondary btn-sm" onClick={() => setShowDuplicatesModal(true)}>
             🔍 Find Duplicates
           </button>
 
@@ -269,10 +266,7 @@ export default function Toolbar() {
               <button className="btn btn-secondary btn-sm" onClick={clearSelection}>
                 Clear ({selectedIds.size})
               </button>
-              <button
-                className="btn btn-secondary btn-sm"
-                onClick={() => setShowTagModal(true)}
-              >
+              <button className="btn btn-secondary btn-sm" onClick={() => setShowTagModal(true)}>
                 🏷 Tag / Album ({selectedIds.size})
               </button>
               <button className="btn btn-primary btn-sm" onClick={handleCopySelected}>
@@ -316,15 +310,10 @@ export default function Toolbar() {
       </div>
 
       {showTagModal && selectedIds.size > 0 && (
-        <TagManager
-          targetIds={Array.from(selectedIds)}
-          onClose={() => setShowTagModal(false)}
-        />
+        <TagManager targetIds={Array.from(selectedIds)} onClose={() => setShowTagModal(false)} />
       )}
 
-      {showDuplicatesModal && (
-        <DuplicateFinder onClose={() => setShowDuplicatesModal(false)} />
-      )}
+      {showDuplicatesModal && <DuplicateFinder onClose={() => setShowDuplicatesModal(false)} />}
     </>
   );
 }

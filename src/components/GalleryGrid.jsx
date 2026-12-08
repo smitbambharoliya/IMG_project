@@ -97,9 +97,7 @@ export default function GalleryGrid() {
   };
 
   const handleDragStartEntry = (entry, e) => {
-    const dragIds = selectedIds.has(entry.id)
-      ? Array.from(selectedIds)
-      : [entry.id];
+    const dragIds = selectedIds.has(entry.id) ? Array.from(selectedIds) : [entry.id];
     e.dataTransfer.setData('application/x-img-gallery-ids', JSON.stringify(dragIds));
     e.dataTransfer.effectAllowed = 'move';
   };
@@ -180,7 +178,8 @@ export default function GalleryGrid() {
                 handlePasteFiles(targetFolder || null);
               }}
             >
-              📥 Paste {clipboardFiles.length} Copied File{clipboardFiles.length > 1 ? 's' : ''} Here
+              📥 Paste {clipboardFiles.length} Copied File{clipboardFiles.length > 1 ? 's' : ''}{' '}
+              Here
             </button>
           )}
         </div>
@@ -228,9 +227,7 @@ export default function GalleryGrid() {
         />
       )}
 
-      {infoEntry && (
-        <FileInfo entry={infoEntry} onClose={() => setInfoEntry(null)} />
-      )}
+      {infoEntry && <FileInfo entry={infoEntry} onClose={() => setInfoEntry(null)} />}
 
       <MoveConfirmModal />
     </>
