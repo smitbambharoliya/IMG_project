@@ -2,6 +2,13 @@
 
 A fast, secure desktop **Image, Video & Document Gallery** for Windows built with **React (Vite)**, **Electron**, **Node.js + Express**, **SQLite (`node:sqlite`)**, **Sharp**, **PDF.js**, **Chokidar**, and **Redis** (with automatic in-memory fallback).
 
+> ### ⬇ Download for Windows
+>
+> - **Direct Installer Download:** [IMG.Gallery.Setup.1.0.0.exe](https://github.com/smitbambharoliya/IMG_project/releases/download/v1.0.0/IMG.Gallery.Setup.1.0.0.exe)
+> - **All Releases:** [GitHub Releases](https://github.com/smitbambharoliya/IMG_project/releases/latest)
+>
+> _(If Windows SmartScreen appears on first launch, click **More info → Run anyway**.)_
+
 ---
 
 ## ✨ Features
