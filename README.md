@@ -46,7 +46,7 @@ A fast, secure desktop **Image, Video & Document Gallery** for Windows built wit
 ## 🚀 How to Download & Run
 
 ### 1. Clone the Repository
-
++
 ```bash
 git clone https://github.com/smitbambharoliya/IMG_project.git
 cd IMG_project
